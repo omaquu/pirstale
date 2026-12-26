@@ -524,6 +524,7 @@ export default function WorkshopV2({
   const [gearOutcome, setGearOutcome] = useState<GearForgeOutcome | null>(null)
   const [pendingEquip, setPendingEquip] = useState<EquipmentItem | null>(null)
   const [pendingAwakened, setPendingAwakened] = useState<AwakenedGearCard | null>(null)
+  const [hoveredEquip, setHoveredEquip] = useState<{ item: EquipmentItem; awakened: AwakenedGearCard | null } | null>(null)
   const [inspectHeroId, setInspectHeroId] = useState<string | null>(null)
   const [dragFavIndex, setDragFavIndex] = useState<number | null>(null)
   const [dragOverFavIndex, setDragOverFavIndex] = useState<number | null>(null)
@@ -606,6 +607,10 @@ export default function WorkshopV2({
     window.addEventListener(WORKSHOP_TRAY_EVENT, syncTray)
     return () => window.removeEventListener(WORKSHOP_TRAY_EVENT, syncTray)
   }, [save.profile])
+
+  useEffect(() => {
+    if (subTab !== 'workshop' && hoveredEquip) setHoveredEquip(null)
+  }, [subTab, hoveredEquip])
 
   const requiresLogin = connected && !playerSession() && !isTwitchExtension() && !isBrowserLocalTable()
   const heroes = state?.heroes ?? []
@@ -1119,6 +1124,15 @@ export default function WorkshopV2({
 
   async function moveCardToBinder(payload: { kind: 'deposit_hero'; heroId: string } | { kind: 'deposit_gear'; itemId: string }, label: string) {
     if (busy || !connected || requiresLogin) return
+    if (payload.kind === 'deposit_hero') {
+      const isFav = favoriteIds.includes(payload.heroId)
+      const inTray = trayHeroSet.has(payload.heroId)
+      const isAct = payload.heroId === activeHeroId
+      if (isFav || inTray || isAct) {
+        setStatus(`🔒 ${label} on ${isAct ? 'aktiivinen kortti' : isFav ? 'suosikkikortti' : 'Korttipajassa'} eikä sitä voi siirtää keräilykansioon.`)
+        return
+      }
+    }
     setBusy(true)
     setStatus('')
     try {
@@ -1155,9 +1169,12 @@ export default function WorkshopV2({
   }
 
   function toggleFavorite(heroId: string) {
+    let addedToFav = false
     onSaveChange((current) => {
       const ownedFavs = (current.favorites ?? []).filter((id) => heroes.some((r) => r.hero.id === id))
-      const nextFavs = ownedFavs.includes(heroId)
+      const already = ownedFavs.includes(heroId)
+      addedToFav = !already && ownedFavs.length < favoriteLimit
+      const nextFavs = already
         ? ownedFavs.filter((id) => id !== heroId)
         : [...ownedFavs, heroId].slice(0, favoriteLimit)
       const nextSave = { ...current, favorites: nextFavs }
@@ -1166,7 +1183,19 @@ export default function WorkshopV2({
       window.setTimeout(() => window.dispatchEvent(new Event('pirstale:favorites')), 0)
       return nextSave
     })
+    if (addedToFav) {
+      setWorkshopTray(addHeroesToWorkshop(save.profile, [heroId]))
+    }
   }
+
+  // Ensure all favorite hero cards are automatically kept in Korttipaja's own tray
+  useEffect(() => {
+    const ownedIds = new Set(heroes.map((r) => r.hero.id))
+    const missingFavs = favoriteIds.filter((id) => ownedIds.has(id) && !workshopTray.heroes.includes(id))
+    if (missingFavs.length > 0) {
+      setWorkshopTray(addHeroesToWorkshop(save.profile, missingFavs))
+    }
+  }, [favoriteIds, heroes, workshopTray.heroes, save.profile])
 
   function reorderFavorites(fromIdx: number, toIdx: number) {
     if (fromIdx === toIdx || fromIdx < 0 || toIdx < 0) return
@@ -1543,6 +1572,61 @@ export default function WorkshopV2({
     if (existingId === pendingEquip.id && !pendingAwakened) return null
     return allConsumables.find((c) => c.id === existingId) ?? null
   }, [pendingEquip, pendingAwakened, activeDraft])
+
+  const hoverEquipPreview = useMemo(() => {
+    if (subTab !== 'workshop' || !hoveredEquip || !activeDraft || !activeCondition) return null
+    const { item, awakened } = hoveredEquip
+    const locked = !canEquipSlot(item.slot, activeDraft.hero)
+    const slotKey = item.slot === 'weapon' ? 'weapon' : item.slot
+    const existingId = item.slot === 'weapon' ? activeDraft.weapon : activeDraft.parts?.[item.slot]
+    const replacingItem = existingId ? allConsumables.find((c) => c.id === existingId) ?? null : null
+    const sameAsCurrent = !awakened && existingId === item.id
+    if (locked || sameAsCurrent) {
+      return { item, awakened, slotKey, locked, sameAsCurrent, replacingItem, deltas: undefined, changes: [] as { label: string; diff: number; after: number; suffix?: string; lowerIsBetter?: boolean }[] }
+    }
+    const before = cardStats(activeDraft)
+    const beforePower = heroPowerScore(activeDraft)
+    const beforeAuras = draftPartyAuras(activeDraft)
+    const nextAwMods = { ...((activeDraft as Draft & { awakenedMods?: Record<string, Record<string, number>> }).awakenedMods ?? {}) }
+    if (awakened) nextAwMods[slotKey] = { ...(awakened.hiddenStats as Record<string, number>) }
+    else delete nextAwMods[slotKey]
+    const nextDraft: Draft = item.slot === 'weapon'
+      ? { ...activeDraft, weapon: item.id, awakenedMods: nextAwMods }
+      : { ...activeDraft, parts: { ...activeDraft.parts, [item.slot]: item.id }, awakenedMods: nextAwMods }
+    const after = cardStats(nextDraft)
+    const afterPower = heroPowerScore(nextDraft)
+    const afterAuras = draftPartyAuras(nextDraft)
+    const beforeCrit = before.guaranteedCritical ? 100 : before.critical
+    const afterCrit = after.guaranteedCritical ? 100 : after.critical
+    const deltas: CardStatDeltas = {
+      hp: after.vitality - before.vitality,
+      attack: after.attack - before.attack,
+      shield: after.shield - before.shield,
+      speed: after.speed - before.speed,
+      critical: afterCrit - beforeCrit,
+      heal: after.heal - before.heal,
+      role: after.role !== before.role ? after.role : undefined,
+      element: after.element !== before.element ? elements[after.element]?.label : undefined,
+    }
+    const changes: { label: string; diff: number; after: number; suffix?: string; lowerIsBetter?: boolean }[] = [
+      { label: '⚡ Voima', diff: afterPower - beforePower, after: afterPower },
+      { label: '❤ HP', diff: after.vitality - before.vitality, after: after.vitality },
+      { label: '⚔ Hyökk.', diff: after.attack - before.attack, after: after.attack },
+      { label: '🛡 Suoja', diff: after.shield - before.shield, after: after.shield },
+      { label: '💨 Nop.', diff: after.speed - before.speed, after: after.speed },
+      { label: '🎯 Kritti', diff: afterCrit - beforeCrit, after: afterCrit, suffix: '%' },
+      { label: '💚 Par.', diff: after.heal - before.heal, after: after.heal },
+      { label: '🌀 Väistö', diff: after.dodge - before.dodge, after: after.dodge, suffix: '%' },
+      { label: '⚔⚔ Tupla', diff: after.doubleAttack - before.doubleAttack, after: after.doubleAttack, suffix: '%' },
+      { label: '🍀 Saalis', diff: after.lootLuck - before.lootLuck, after: after.lootLuck, suffix: '%' },
+      { label: '💎 Harv.', diff: after.rarityFind - before.rarityFind, after: after.rarityFind, suffix: '%' },
+      { label: '🛡 Aloituskilpi', diff: after.startShield - before.startShield, after: after.startShield },
+      { label: '🔰 Ryhmäkilpi', diff: afterAuras.partyShield - beforeAuras.partyShield, after: afterAuras.partyShield },
+      { label: '🎁 Ryhmäsaalis', diff: afterAuras.partyLootQuantity - beforeAuras.partyLootQuantity, after: afterAuras.partyLootQuantity, suffix: '%' },
+      { label: '⚠ Huti', diff: after.missChance - before.missChance, after: after.missChance, suffix: '%', lowerIsBetter: true },
+    ].filter((r) => r.diff !== 0)
+    return { item, awakened, slotKey, locked, sameAsCurrent, replacingItem, deltas, changes }
+  }, [subTab, hoveredEquip, activeDraft, activeCondition])
   const totalShownCount = (slotFilter === 'all' && (filter === 'all' || filter === 'heroes') ? sortedHeroes.length : 0)
     + (filter === 'heroes' && slotFilter === 'all' ? 0 : sortedItems.length)
 
@@ -1572,9 +1656,44 @@ export default function WorkshopV2({
 
             {activeCard && activeRow ? (
               <>
-                <div className="wv2-selected-card-stage">
-                  <HeroCard card={activeCard} fusion={fusionTick} target={heroRef} />
+                <div className={`wv2-selected-card-stage ${hoverEquipPreview && !hoverEquipPreview.locked && !hoverEquipPreview.sameAsCurrent ? 'is-hover-preview' : ''}`}>
+                  <HeroCard
+                    card={activeCard}
+                    deltas={hoverEquipPreview && !hoverEquipPreview.locked && !hoverEquipPreview.sameAsCurrent ? hoverEquipPreview.deltas : undefined}
+                    fusion={fusionTick}
+                    target={heroRef}
+                  />
                 </div>
+
+                {hoverEquipPreview && (
+                  <div className={`wv2-hover-diff-box ${hoverEquipPreview.locked ? 'is-locked' : hoverEquipPreview.replacingItem ? 'is-replace' : ''}`} role="status">
+                    <div className="wv2-hover-diff-head">
+                      {hoverEquipPreview.locked ? (
+                        <span>🔒 Lukittu paikka ({slotLabels[hoverEquipPreview.item.slot]})</span>
+                      ) : hoverEquipPreview.sameAsCurrent ? (
+                        <span>✓ {hoverEquipPreview.item.label} on jo käytössä</span>
+                      ) : hoverEquipPreview.replacingItem ? (
+                        <span>🔄 Korvaa: <b>{hoverEquipPreview.replacingItem.label}</b> → <em>{hoverEquipPreview.awakened ? '✨ ' : ''}{hoverEquipPreview.item.label}</em></span>
+                      ) : (
+                        <span>✨ Kiinnitä: <em>{hoverEquipPreview.awakened ? '✨ ' : ''}{hoverEquipPreview.item.label}</em></span>
+                      )}
+                    </div>
+                    {!hoverEquipPreview.locked && !hoverEquipPreview.sameAsCurrent && (
+                      <div className="wv2-hover-diff-chips">
+                        {hoverEquipPreview.changes.length === 0 ? (
+                          <span className="wv2-hover-chip is-neutral">Ei tilastomuutosta</span>
+                        ) : hoverEquipPreview.changes.map((c) => {
+                          const good = c.lowerIsBetter ? c.diff < 0 : c.diff > 0
+                          return (
+                            <span key={c.label} className={`wv2-hover-chip ${good ? 'is-up' : 'is-down'}`}>
+                              {c.label} <b>{c.diff > 0 ? `+${c.diff}` : c.diff}{c.suffix ?? ''}</b>
+                            </span>
+                          )
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {activeDraft && <HeroSpecialsBar draft={activeDraft} />}
 
@@ -1659,10 +1778,11 @@ export default function WorkshopV2({
                         const equippedId = slotKey === 'weapon' ? activeDraft?.weapon : activeDraft?.parts?.[slotKey]
                         const equippedItem = equippedId ? allConsumables.find((c) => c.id === equippedId) ?? null : null
                         const isFilteredHere = slotFilter === slotKey
+                        const isHoverTarget = hoverEquipPreview?.slotKey === slotKey
                         return (
                           <div
                             key={slotKey}
-                            className={`wv2-gear-socket ${equippedItem ? 'is-filled' : unlocked ? 'is-open' : 'is-locked'} ${isFilteredHere ? 'is-slot-selected' : ''}`}
+                            className={`wv2-gear-socket ${equippedItem ? 'is-filled' : unlocked ? 'is-open' : 'is-locked'} ${isFilteredHere ? 'is-slot-selected' : ''} ${isHoverTarget ? 'is-hover-target' : ''}`}
                             onClick={() => {
                               if (!unlocked) {
                                 openFusionEmpty()
@@ -3037,6 +3157,8 @@ export default function WorkshopV2({
                           key={aw.id}
                           className={`wv2-cat-gear ${isBaseAw ? 'is-equipped' : ''}`}
                           draggable={subTab === 'fusion'}
+                          onPointerEnter={() => { if (subTab === 'workshop') setHoveredEquip({ item, awakened: aw }) }}
+                          onPointerLeave={() => { if (subTab === 'workshop') setHoveredEquip((cur) => (cur?.awakened?.id === aw.id ? null : cur)) }}
                           onDragStart={(e) => {
                             if (subTab !== 'fusion') return
                             e.dataTransfer.setData('text/pirstale-awakened-id', aw.id)
@@ -3114,6 +3236,8 @@ export default function WorkshopV2({
                         key={item.id}
                         className={`wv2-cat-gear ${count > 1 ? 'is-stacked' : ''} ${subTab === 'fusion' ? (isBaseGear ? 'is-equipped' : '') : (equipped ? 'is-equipped' : '')}`}
                         draggable={subTab === 'fusion' && canUpgradeGear}
+                        onPointerEnter={() => { if (subTab === 'workshop') setHoveredEquip({ item, awakened: null }) }}
+                        onPointerLeave={() => { if (subTab === 'workshop') setHoveredEquip((cur) => (cur?.item.id === item.id && !cur.awakened ? null : cur)) }}
                         onDragStart={(e) => {
                           if (subTab !== 'fusion' || !canUpgradeGear) return
                           e.dataTransfer.setData('text/pirstale-gear-id', item.id)
@@ -3467,14 +3591,30 @@ export default function WorkshopV2({
                 >
                   {trayHeroSet.has(inspectedHeroRow.hero.id) ? '📦 Poista Korttipajasta' : '⚒ Lähetä Korttipajaan'}
                 </button>
-                <button
-                  type="button"
-                  className="v2-btn-obsidian"
-                  disabled={busy || !connected || (inspectedHeroRow.condition.repairingRounds ?? 0) > 0}
-                  onClick={() => void moveCardToBinder({ kind: 'deposit_hero', heroId: inspectedHeroRow.hero.id }, inspectedHeroRow.hero.name)}
-                >
-                  📖 Siirrä kansioon
-                </button>
+                {(() => {
+                  const inTray = trayHeroSet.has(inspectedHeroRow.hero.id)
+                  const isAct = inspectedHeroRow.hero.id === activeHeroId
+                  const binderBlocked = isFav || inTray || isAct
+                  return (
+                    <button
+                      type="button"
+                      className="v2-btn-obsidian"
+                      disabled={busy || !connected || binderBlocked || (inspectedHeroRow.condition.repairingRounds ?? 0) > 0}
+                      title={
+                        isAct
+                          ? 'Aktiivista korttia ei voi siirtää keräilykansioon'
+                          : isFav
+                            ? 'Suosikkikorttia ei voi siirtää keräilykansioon — poista ensin suosikeista'
+                            : inTray
+                              ? 'Korttipajassa olevaa korttia ei voi siirtää keräilykansioon — poista ensin Korttipajasta'
+                              : 'Siirrä kortti keräilykansioon'
+                      }
+                      onClick={() => void moveCardToBinder({ kind: 'deposit_hero', heroId: inspectedHeroRow.hero.id }, inspectedHeroRow.hero.name)}
+                    >
+                      {binderBlocked ? '🔒 Suojattu kansiolta' : '📖 Siirrä kansioon'}
+                    </button>
+                  )
+                })()}
                 <button
                   type="button"
                   className={`wv2-pill-btn ${isFav ? 'is-fav' : ''}`}

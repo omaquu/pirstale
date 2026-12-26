@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { assembleCard, type PracticeTable } from '../cards/card'
-import { collection, freshCondition, itemTier, slotLabels, starterDraft, weaponCards } from '../cards/equipment.mjs'
+import { collection, freshCondition, heroPowerScore, heroUpgradeLevel, itemTier, slotLabels, starterDraft, weaponCards } from '../cards/equipment.mjs'
 import { tiers } from '../cards/heroes.mjs'
 import { isBrowserLocalTable, workshopFetch } from '../cards/practice'
 import { isTwitchExtension } from '../cards/twitch'
 import { usvavala, usvaPack } from '../cards/usvavala.mjs'
 import { EquipmentCardFace, equipmentCardPrint, type EquipmentItem } from '../viewer/EquipmentCardFace'
 import { MiniHeroCard } from '../viewer/HeroCard'
+import { loadCollection } from '../viewer/playerProfile'
 import { playerSession } from './account'
 import {
   BinderPageFlip3D,
@@ -16,7 +17,11 @@ import {
   type BinderFlipPageData,
   type BinderPocketRect,
 } from './BinderPageFlip3D'
-import { addGearToWorkshop, addHeroesToWorkshop } from './workshopTray'
+import { WORKSHOP_TRAY_EVENT, addGearToWorkshop, addHeroesToWorkshop, loadWorkshopTray, type WorkshopTray } from './workshopTray'
+
+function heroEquippedCount(draft: NonNullable<PracticeTable['heroes']>[number]['draft']) {
+  return (draft.weapon ? 1 : 0) + Object.values(draft.parts ?? {}).filter(Boolean).length
+}
 
 const basePath = import.meta.env.BASE_URL
 const SERIES_ORDER: SeriesId[] = ['usvavala', 'weapons', 'equipment']
@@ -81,6 +86,7 @@ export default function CardBinderV2({
         tierId: string
         inBinderCount: number
         inInvCount: number
+        protectedInvCount: number
         binderHeroId?: string
         invHeroId?: string
         card: ReturnType<typeof assembleCard>
@@ -92,6 +98,7 @@ export default function CardBinderV2({
         tierId: string
         inBinderCount: number
         inInvCount: number
+        protectedInvCount?: number
         item: EquipmentItem
       }
 
@@ -114,13 +121,36 @@ export default function CardBinderV2({
   }
 
   const [flipSnap, setFlipSnap] = useState<FlipSnapshot | null>(null)
+  const [favoriteIds, setFavoriteIds] = useState<string[]>(() => loadCollection().favorites ?? [])
+  const [workshopTray, setWorkshopTray] = useState<WorkshopTray>(() => loadWorkshopTray(profileId))
 
   useEffect(() => {
     preloadBinderFlipImage(`${basePath}cards/ui-v2-binder-book.jpg`)
   }, [])
 
+  useEffect(() => {
+    const syncFav = () => setFavoriteIds(loadCollection().favorites ?? [])
+    window.addEventListener('pirstale:favorites', syncFav)
+    window.addEventListener('storage', syncFav)
+    return () => {
+      window.removeEventListener('pirstale:favorites', syncFav)
+      window.removeEventListener('storage', syncFav)
+    }
+  }, [])
+
+  useEffect(() => {
+    const syncTray = () => setWorkshopTray(loadWorkshopTray(profileId))
+    syncTray()
+    window.addEventListener(WORKSHOP_TRAY_EVENT, syncTray)
+    return () => window.removeEventListener(WORKSHOP_TRAY_EVENT, syncTray)
+  }, [profileId])
+
   const requiresLogin = connected && !playerSession() && !isTwitchExtension() && !isBrowserLocalTable()
   const invHeroes = table?.heroes ?? []
+  const activeHeroId = table?.active ?? table?.ownDraft?.hero?.id
+  const favoriteSet = useMemo(() => new Set(favoriteIds), [favoriteIds])
+  const trayHeroSet = useMemo(() => new Set(workshopTray.heroes), [workshopTray.heroes])
+  const trayGearSet = useMemo(() => new Set(workshopTray.gear), [workshopTray.gear])
   const invGear = table?.gearStock ?? {}
   const binderHeroes = table?.binder?.heroes ?? []
   const binderGear = table?.binder?.gear ?? {}
@@ -173,22 +203,34 @@ export default function CardBinderV2({
       for (const h of usvavala) {
         const tierId = tiers[h.tier]?.id ?? 'common'
         const bMatches = binderHeroes.filter((r) => r.hero.name === h.name)
-        const iMatches = invHeroes.filter((r) => r.hero.name === h.name && (r.condition.repairingRounds ?? 0) === 0)
-        if (!matchFilters(h.name, tierId, bMatches.length, iMatches.length)) continue
-        const repDraft = bMatches[0]?.draft ?? iMatches[0]?.draft ?? {
+        const allInvMatches = invHeroes.filter((r) => r.hero.name === h.name && (r.condition.repairingRounds ?? 0) === 0)
+        // Strictly exclude active, favorite, and Korttipaja-pinned cards from direct Binder deposit,
+        // and ALWAYS prefer completely clean (un-upgraded, unequipped) copies from Varasto first!
+        const depositable = allInvMatches
+          .filter((r) => r.hero.id !== activeHeroId && !favoriteSet.has(r.hero.id) && !trayHeroSet.has(r.hero.id))
+          .sort((a, b) =>
+            heroUpgradeLevel(a.hero) - heroUpgradeLevel(b.hero)
+            || heroEquippedCount(a.draft) - heroEquippedCount(b.draft)
+            || a.hero.tier - b.hero.tier
+            || heroPowerScore(a.draft) - heroPowerScore(b.draft),
+          )
+        const protectedInvCount = allInvMatches.length - depositable.length
+        if (!matchFilters(h.name, tierId, bMatches.length, depositable.length)) continue
+        const repDraft = bMatches[0]?.draft ?? depositable[0]?.draft ?? allInvMatches[0]?.draft ?? {
           ...starterDraft,
           hero: { id: h.id, name: h.name, tier: h.tier, affinity: h.affinity, skill: '', lore: h.lore, packId: usvaPack.id, prefix: -1, suffix: -1 },
         }
-        const repCond = bMatches[0]?.condition ?? iMatches[0]?.condition ?? freshCondition
+        const repCond = bMatches[0]?.condition ?? depositable[0]?.condition ?? allInvMatches[0]?.condition ?? freshCondition
         out.push({
           kind: 'hero',
           id: h.id,
           name: h.name,
           tierId,
           inBinderCount: bMatches.length,
-          inInvCount: iMatches.length,
+          inInvCount: depositable.length,
+          protectedInvCount,
           binderHeroId: bMatches[0]?.hero.id,
-          invHeroId: iMatches[0]?.hero.id,
+          invHeroId: depositable[0]?.hero.id,
           card: assembleCard(repDraft, repCond),
         })
       }
@@ -200,12 +242,14 @@ export default function CardBinderV2({
     for (const item of list) {
       const tierId = itemTier(item.id).tier
       const inB = binderGear[item.id] ?? 0
-      const inI = invGear[item.id] ?? 0
+      const totalInv = invGear[item.id] ?? 0
+      const reservedInWorkshop = trayGearSet.has(item.id) && totalInv > 0 ? 1 : 0
+      const inI = Math.max(0, totalInv - reservedInWorkshop)
       if (!matchFilters(item.label, tierId, inB, inI)) continue
-      out.push({ kind: 'gear', id: item.id, name: item.label, tierId, inBinderCount: inB, inInvCount: inI, item })
+      out.push({ kind: 'gear', id: item.id, name: item.label, tierId, inBinderCount: inB, inInvCount: inI, protectedInvCount: reservedInWorkshop, item })
     }
     return out
-  }, [search, rarityFilter, statusFilter, binderHeroes, invHeroes, sortedWeapons, sortedEquipment, binderGear, invGear])
+  }, [search, rarityFilter, statusFilter, binderHeroes, invHeroes, activeHeroId, favoriteSet, trayHeroSet, trayGearSet, sortedWeapons, sortedEquipment, binderGear, invGear])
 
   const measureFlipLayout = useCallback((): BinderFlipLayout | undefined => {
     const coverEl = coverRef.current
@@ -454,7 +498,8 @@ export default function CardBinderV2({
   function renderSlot(slot: BinderSlotItem) {
     const collected = slot.inBinderCount > 0
     const available = slot.inInvCount > 0
-    const missing = !collected && !available
+    const protectedOnly = !collected && !available && (slot.protectedInvCount ?? 0) > 0
+    const missing = !collected && !available && !protectedOnly
     const isBusy = busyKey === slot.id
 
     return (
@@ -469,6 +514,8 @@ export default function CardBinderV2({
               <span className="v2-pocket-badge is-green">✓ Kansiossa{slot.inBinderCount > 1 ? ` ×${slot.inBinderCount}` : ''}</span>
             ) : available ? (
               <span className="v2-pocket-badge is-violet">Varastossa ×{slot.inInvCount}</span>
+            ) : protectedOnly ? (
+              <span className="v2-pocket-badge is-dim" title="Kortti on aktiivisena, suosikkina tai Korttipajassa">🔒 Suojattu</span>
             ) : (
               <span className="v2-pocket-badge is-dim">Puuttuu</span>
             )}
@@ -495,6 +542,13 @@ export default function CardBinderV2({
         <div className="v2-binder-pocket-actions">
           {missing ? (
             <span className="v2-pocket-missing-txt">Puuttuu sarjasta</span>
+          ) : protectedOnly ? (
+            <span
+              className="v2-pocket-missing-txt"
+              title="Kortti on aktiivisena, suosikeissa tai Korttipajassa. Lisää varastossa oleva päivittämätön kopio tai poista suojaus ensin."
+            >
+              🔒 Aktiivinen / Pajassa
+            </span>
           ) : (
             <>
               {available && (

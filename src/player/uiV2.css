@@ -3810,11 +3810,11 @@
   box-sizing: border-box;
 }
 
-/* Kauppa (Sirpaleiden puoti) full-bleed V2 layout: sits cleanly BELOW the V2 top nav bar so all shop buttons are visible! */
+/* Kauppa (Sirpaleiden puoti) full-bleed V2 layout: centered cleanly BELOW the V2 top nav bar so all shop buttons are visible! */
 .player-hub[data-ui="v2"] .merchant-room-3d {
   display: flex !important;
   flex-direction: column !important;
-  align-items: flex-start !important;
+  align-items: center !important;
   justify-content: flex-start !important;
   padding: 196px 24px 22px 24px !important;
   box-sizing: border-box !important;
@@ -3828,6 +3828,8 @@
   position: relative !important;
   z-index: 6 !important;
   width: min(1320px, calc(100vw - 48px)) !important;
+  margin-inline: auto !important;
+  justify-content: center !important;
   border-radius: 12px !important;
   border: 0 !important;
   margin-bottom: 12px !important;
@@ -3841,7 +3843,7 @@
   min-height: 0 !important;
   width: min(1320px, calc(100vw - 48px)) !important;
   max-height: calc(100dvh - 270px) !important;
-  margin: 0 !important;
+  margin: 0 auto !important;
   padding: 10px 6px 20px !important;
   overflow-y: auto !important;
   overflow-x: hidden !important;
@@ -4457,21 +4459,22 @@
   z-index: 1650;
   display: grid;
   place-items: center;
-  padding: clamp(12px, 2.5vh, 28px);
-  background: transparent;
+  padding: clamp(14px, 2.5vh, 32px);
+  background: radial-gradient(ellipse at center, rgba(10, 7, 18, 0.36), rgba(6, 4, 12, 0.14));
   backdrop-filter: none;
   pointer-events: none;
 }
 
+/* Exact OBS overlay CombatReportModal visual style, scaled larger for player screen clarity */
 .v2-combat-report-backdrop .raid-results {
   position: relative;
   inset: auto;
   transform: none;
   z-index: 2;
   pointer-events: auto !important;
-  width: min(740px, 92vw);
-  max-height: 84dvh;
-  padding: 8px 12px 10px;
+  width: min(1060px, 94vw);
+  max-height: 88dvh;
+  padding: 12px 18px 18px;
   border-radius: 0;
   border: 0;
   background: transparent;
@@ -4480,18 +4483,28 @@
 }
 
 .v2-combat-report-backdrop .raid-results-head {
-  padding: 4px 42px 8px;
+  padding: 6px 52px 10px;
+}
+
+.v2-combat-report-backdrop .raid-results-head h2 {
+  font-size: clamp(26px, 3.6vh, 42px);
+}
+
+.v2-combat-report-backdrop .raid-casino-boost-banner {
+  margin: 6px auto 10px;
+  padding: 8px 18px;
+  font-size: clamp(13.5px, 1.75vh, 17px);
 }
 
 .v2-combat-report-backdrop .raid-results-close {
   position: absolute;
   z-index: 20;
   pointer-events: auto !important;
-  top: 2px;
-  right: 4px;
-  width: 34px;
-  height: 34px;
-  font-size: 22px;
+  top: 4px;
+  right: 6px;
+  width: 40px;
+  height: 40px;
+  font-size: 26px;
   line-height: 1;
   color: #fff2d4;
   background: rgba(16, 10, 26, 0.72);
@@ -4505,21 +4518,66 @@
 }
 
 .v2-combat-report-backdrop .raid-podium {
-  width: min(560px, 96%);
-  margin: 6px auto 10px;
+  width: min(820px, 96%);
+  gap: clamp(10px, 1.8vw, 24px);
+  margin: 10px auto 16px;
+}
+
+.v2-combat-report-backdrop .raid-podium li {
+  --step-height: 54px;
+}
+
+.v2-combat-report-backdrop .raid-podium li[data-place="2"] {
+  --step-height: 44px;
+}
+
+.v2-combat-report-backdrop .raid-podium li[data-place="3"] {
+  --step-height: 38px;
+}
+
+.v2-combat-report-backdrop .raid-podium .item-card-wrap {
+  width: min(100%, clamp(132px, 21vh, 202px));
+  margin-bottom: 6px;
+}
+
+.v2-combat-report-backdrop .raid-place {
+  font-size: clamp(22px, 3vh, 32px);
+}
+
+.v2-combat-report-backdrop .raid-podium-step {
+  padding: 6px clamp(8px, 1.1vw, 14px);
+  gap: 10px;
+}
+
+.v2-combat-report-backdrop .raid-podium-step b {
+  font-size: clamp(14px, 1.85vh, 18px);
+}
+
+.v2-combat-report-backdrop .raid-podium-step span {
+  font-size: clamp(12px, 1.55vh, 15px);
 }
 
 .v2-combat-report-backdrop .raid-results-table {
-  margin: 8px 0 0;
+  margin: 12px 0 0;
   border-radius: 0;
   border: 0;
   background: transparent;
   padding: 0;
 }
 
+.v2-combat-report-backdrop .raid-results table {
+  font-size: clamp(13.5px, 1.7vh, 17px);
+  line-height: 1.35;
+}
+
+.v2-combat-report-backdrop .raid-results caption {
+  padding: 4px 0 8px;
+  font-size: 1.08em;
+}
+
 .v2-combat-report-backdrop .raid-results th,
 .v2-combat-report-backdrop .raid-results td {
-  padding: 6px 8px;
+  padding: 9px 12px;
 }
 
 @keyframes v2ReportModalIn {

@@ -278,17 +278,31 @@ export default function VaultV2({
   }, [])
 
   function toggleFavorite(heroId: string) {
+    let addedToFav = false
     updateSaveState((current) => {
       const ownedSet = new Set(heroes.map((h) => h.hero.id))
       const curFavs = (current.favorites ?? loadCollection().favorites ?? []).filter((id) => ownedSet.has(id))
       const isFav = curFavs.includes(heroId)
       if (!isFav && curFavs.length >= favoriteLimit) return current
+      addedToFav = !isFav
       const nextFavs = isFav ? curFavs.filter((id) => id !== heroId) : [...curFavs, heroId]
       setFavoriteIds(nextFavs)
       window.setTimeout(() => window.dispatchEvent(new Event('pirstale:favorites')), 0)
       return { ...current, favorites: nextFavs }
     })
+    if (addedToFav) {
+      setWorkshopTray(addHeroesToWorkshop(save.profile, [heroId]))
+    }
   }
+
+  // Ensure all favorite hero cards are automatically synced to Korttipaja's own tray
+  useEffect(() => {
+    const ownedIds = new Set((table?.heroes ?? []).map((r) => r.hero.id))
+    const missingFavs = favoriteIds.filter((id) => ownedIds.has(id) && !workshopTray.heroes.includes(id))
+    if (missingFavs.length > 0) {
+      setWorkshopTray(addHeroesToWorkshop(save.profile, missingFavs))
+    }
+  }, [favoriteIds, table?.heroes, workshopTray.heroes, save.profile])
 
   async function selectHero(targetId: string) {
     if (busy || !connected || requiresLogin || targetId === activeHeroId) return
@@ -824,6 +838,15 @@ export default function VaultV2({
 
   async function moveToBinder(payload: { kind: 'deposit_hero'; heroId: string } | { kind: 'deposit_gear'; itemId: string }) {
     if (busy || !connected || requiresLogin) return
+    if (payload.kind === 'deposit_hero') {
+      const isFav = favoriteIds.includes(payload.heroId)
+      const inTray = heroInWorkshop(payload.heroId)
+      const isAct = payload.heroId === activeHeroId
+      if (isFav || inTray || isAct) {
+        setNotice(`🔒 Kortti on ${isAct ? 'aktiivinen' : isFav ? 'suosikkikortti' : 'Korttipajassa'} eikä sitä voi siirtää keräilykansioon.`)
+        return
+      }
+    }
     setBusy(true)
     setNotice('')
     try {
@@ -1549,14 +1572,30 @@ export default function VaultV2({
                       >
                         {hasShowcaseEntry('hero', row.hero.id) ? '✓ Lasivitriinissä' : '🏛 Näytä vitriinissä'}
                       </button>
-                      <button
-                        type="button"
-                        className="v2-btn-gold"
-                        disabled={busy || !connected || (row.condition.repairingRounds ?? 0) > 0}
-                        onClick={() => void moveToBinder({ kind: 'deposit_hero', heroId: row.hero.id })}
-                      >
-                        📖 Siirrä korttikansioon
-                      </button>
+                      {(() => {
+                        const isFav = favoriteIds.includes(row.hero.id)
+                        const inTray = heroInWorkshop(row.hero.id)
+                        const binderBlocked = active || isFav || inTray
+                        return (
+                          <button
+                            type="button"
+                            className={binderBlocked ? 'v2-btn-obsidian' : 'v2-btn-gold'}
+                            disabled={busy || !connected || binderBlocked || (row.condition.repairingRounds ?? 0) > 0}
+                            title={
+                              active
+                                ? 'Aktiivista korttia ei voi siirtää keräilykansioon'
+                                : isFav
+                                  ? 'Suosikkikorttia ei voi siirtää keräilykansioon — poista ensin suosikeista'
+                                  : inTray
+                                    ? 'Korttipajassa olevaa korttia ei voi siirtää keräilykansioon — poista ensin Korttipajasta'
+                                    : 'Siirrä kortti keräilykansioon'
+                            }
+                            onClick={() => void moveToBinder({ kind: 'deposit_hero', heroId: row.hero.id })}
+                          >
+                            {binderBlocked ? '🔒 Suojattu kansiolta' : '📖 Siirrä korttikansioon'}
+                          </button>
+                        )
+                      })()}
                       <button type="button" className="v2-btn-obsidian" onClick={() => { setInspectCard(null); onGoTo('workshop') }}>
                         ⚔ Avaa Korttipajassa
                       </button>

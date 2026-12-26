@@ -2002,14 +2002,15 @@
 }
 
 .player-hub[data-ui="v2"] .auction-3d-overlay > .auction-house-wings {
-  width: 100% !important;
-  max-width: none !important;
-  margin: 0 !important;
+  width: min(1560px, 100%) !important;
+  max-width: 1560px !important;
+  margin: 0 auto !important;
 }
 
 .player-hub[data-ui="v2"] .auction-topbar-row {
   width: 100%;
   box-sizing: border-box;
+  justify-content: center !important;
   background: transparent !important;
   border: 0 !important;
   box-shadow: none !important;
@@ -2021,6 +2022,7 @@
 .player-hub[data-ui="v2"] .auction-nav {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: 10px !important;
 }
 
@@ -2061,9 +2063,10 @@
 }
 
 .player-hub[data-ui="v2"] .auction-wings {
-  grid-template-columns: minmax(0, 1fr) clamp(320px, 28vw, 520px) minmax(0, 1fr) !important;
+  grid-template-columns: minmax(0, 1fr) clamp(180px, 16vw, 300px) minmax(0, 1fr) !important;
   gap: 16px !important;
-  width: 100% !important;
+  width: min(1560px, 100%) !important;
+  margin: 0 auto !important;
   align-items: stretch;
 }
 
@@ -2159,6 +2162,10 @@
   padding: 6px 4px !important;
 }
 
+.player-hub[data-ui="v2"] .merchant-3d-stations {
+  justify-content: center !important;
+}
+
 .player-hub[data-ui="v2"] .merchant-3d-stations > .player-button {
   min-height: 52px !important;
   padding: 12px 28px !important;
@@ -2177,6 +2184,7 @@
 .player-hub[data-ui="v2"] .merchant-room-3d .merchant-shelf {
   display: grid !important;
   grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)) !important;
+  justify-content: center !important;
   gap: 18px !important;
   align-items: stretch;
 }
@@ -2209,6 +2217,7 @@
 .player-hub[data-ui="v2"] .merchant-room-3d .exchange-grid {
   display: grid !important;
   grid-template-columns: repeat(auto-fill, minmax(236px, 1fr)) !important;
+  justify-content: center !important;
   gap: 20px 18px !important;
   align-items: start;
 }

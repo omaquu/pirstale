@@ -26,8 +26,7 @@
   overflow-x: hidden;
   overflow-y: auto;
   color: #f4e6fa;
-  background: radial-gradient(ellipse at 50% 42%, rgba(44, 22, 72, 0.86), rgba(6, 3, 14, 0.96) 72%);
-  backdrop-filter: blur(10px);
+  background: radial-gradient(ellipse at 50% 42%, rgba(36, 18, 58, 0.94), rgba(5, 3, 12, 0.98) 72%);
 }
 
 .pack-dialog:not([open]) {

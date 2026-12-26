@@ -404,11 +404,11 @@ function AnimatedBossChest({
             scale={chestScale}
             lidAngle={() => lid.current}
           />
-          <ChestInteriorBeam lidRef={lid} dramatic={dramaticBeam} />
+          {dramaticBeam && <ChestInteriorBeam lidRef={lid} dramatic={false} />}
         </group>
       )}
       {!packOnly && showCoin && <GaussianRisingCoin open={chestOpen} />}
-      <GaussianSpinningDie activeDice={activeDice} idle={idleDice} />
+      {(activeDice || idleDice) && <GaussianSpinningDie activeDice={activeDice} idle={idleDice} />}
     </>
   )
 }
@@ -475,10 +475,10 @@ export function LootChestVisual({
     <div className="pd-chest-wrap" data-open={(open && !activeDice) || undefined} data-pack-only={packOnly || undefined}>
       <ChestErrorBoundary>
         <Canvas
-          dpr={[2, 3]}
+          dpr={[1, 1.5]}
           resize={{ offsetSize: true }}
-          camera={{ position: [0, 0.64, 3.3], fov: 33, near: 0.1, far: 15 }}
-          gl={{ alpha: true, antialias: true, powerPreference: 'high-performance' }}
+          camera={{ position: [0, chestScale > 1.1 ? 0.56 : 0.64, chestScale > 1.1 ? 2.45 : 3.3], fov: 35, near: 0.1, far: 15 }}
+          gl={{ alpha: true, antialias: false, powerPreference: 'high-performance' }}
           onCreated={({ gl }) => {
             gl.setClearColor(0x000000, 0)
             onReady?.()

@@ -61,8 +61,7 @@ void main() {
            - texture2D(uDepth, clamp(finalUv - vec2(0.0, px.y), 0.0, 1.0)).r;
   vec3 normal = normalize(vec3(-dx * 2.2, -dy * 2.2, 1.0));
   vec3 lightDir = normalize(vec3(-uOffset.x * 16.0, -0.35 - uOffset.y * 12.0, 1.0));
-  float shimmer = 0.96 + 0.04 * sin(uTime * 1.9);
-  float rim = max(0.0, dot(normal, lightDir)) * 0.11 * shimmer;
+  float rim = max(0.0, dot(normal, lightDir)) * 0.11;
 
   color.rgb += vec3(1.0, 0.84, 0.56) * rim;
   gl_FragColor = vec4(color.rgb, 1.0);
@@ -157,16 +156,51 @@ export function DepthParallaxBackdrop({ imageSrc, depthSrc, className = '', stre
     let targetY = 0
     let curX = 0
     let curY = 0
+    let texturesLoaded = false
+
+    const drawFrame = () => {
+      if (disposed || !texturesLoaded) return
+      gl.uniform2f(uOffset, curX * strength, curY * strength)
+      gl.uniform2f(uResolution, canvas.width, canvas.height)
+      gl.uniform2f(uImageSize, imgW, imgH)
+      gl.uniform1f(uTime, 0)
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+    }
+
+    const tick = () => {
+      rafId = 0
+      if (disposed || !texturesLoaded) return
+      if (document.hidden || document.querySelector('dialog[open]')) return
+      const dx = targetX - curX
+      const dy = targetY - curY
+      if (Math.abs(dx) < 0.001 && Math.abs(dy) < 0.001) {
+        curX = targetX
+        curY = targetY
+        drawFrame()
+        return
+      }
+      curX += dx * 0.12
+      curY += dy * 0.12
+      drawFrame()
+      rafId = requestAnimationFrame(tick)
+    }
+
+    const scheduleRender = () => {
+      if (disposed || !texturesLoaded || rafId !== 0) return
+      if (document.hidden || document.querySelector('dialog[open]')) return
+      rafId = requestAnimationFrame(tick)
+    }
 
     const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5)
-      const w = Math.max(1, Math.floor(window.innerWidth * dpr))
-      const h = Math.max(1, Math.floor(window.innerHeight * dpr))
+      // Cap at 1x native CSS pixel resolution so the fullscreen depth shader stays silky-smooth with zero lag
+      const w = Math.max(1, Math.floor(window.innerWidth))
+      const h = Math.max(1, Math.floor(window.innerHeight))
       if (canvas.width !== w || canvas.height !== h) {
         canvas.width = w
         canvas.height = h
       }
       gl.viewport(0, 0, canvas.width, canvas.height)
+      drawFrame()
     }
 
     const onPointerMove = (e: PointerEvent) => {
@@ -174,11 +208,13 @@ export function DepthParallaxBackdrop({ imageSrc, depthSrc, className = '', stre
       const ny = (e.clientY / Math.max(1, window.innerHeight)) * 2 - 1
       targetX = Math.max(-1, Math.min(1, nx))
       targetY = Math.max(-1, Math.min(1, ny))
+      scheduleRender()
     }
 
     const onPointerLeave = () => {
       targetX = 0
       targetY = 0
+      scheduleRender()
     }
 
     window.addEventListener('resize', resize)
@@ -194,24 +230,9 @@ export function DepthParallaxBackdrop({ imageSrc, depthSrc, className = '', stre
         depthTex = makeTex(1, depImg)
         gl.uniform1i(uColor, 0)
         gl.uniform1i(uDepth, 1)
+        texturesLoaded = true
         resize()
         setGlReady(true)
-        const start = performance.now()
-        const tick = (now: number) => {
-          if (disposed) return
-          const t = (now - start) / 1000
-          const ambientX = Math.sin(t * 0.35) * 0.16
-          const ambientY = Math.cos(t * 0.27) * 0.12
-          curX += (targetX + ambientX - curX) * 0.065
-          curY += (targetY + ambientY - curY) * 0.065
-          gl.uniform2f(uOffset, curX * strength, curY * strength)
-          gl.uniform2f(uResolution, canvas.width, canvas.height)
-          gl.uniform2f(uImageSize, imgW, imgH)
-          gl.uniform1f(uTime, t)
-          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
-          rafId = requestAnimationFrame(tick)
-        }
-        rafId = requestAnimationFrame(tick)
       })
       .catch(() => {
         // Fallback <img> stays cleanly visible

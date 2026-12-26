@@ -2403,8 +2403,8 @@ export function BattleHudV2({
                     <LootChestVisual
                       open={chestModal.stage === 'open'}
                       hideInteriorReward
-                      chestScale={0.96}
-                      dramaticBeam
+                      chestScale={1.38}
+                      dramaticBeam={false}
                       onReady={() => {
                         setChestModal((cur) => (cur && cur.stage === 'loading' ? { ...cur, stage: 'dropping' } : cur))
                       }}
@@ -2438,7 +2438,7 @@ export function BattleHudV2({
                           {item.kind === 'coin' ? (
                             <div className="v2-chest-coin-stage">
                               <span className="v2-chest-coin-halo" aria-hidden="true" />
-                              <PirstaleCoinIcon size={94} className="v2-chest-p-coin" />
+                              <PirstaleCoinIcon size={168} className="v2-chest-p-coin" />
                             </div>
                           ) : (
                             <button

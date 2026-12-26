@@ -218,6 +218,9 @@
   transform: rotateX(var(--px-rx, 0deg)) rotateY(var(--px-ry, 0deg));
   transform-style: preserve-3d;
   transition: transform 0.14s ease-out, box-shadow 0.2s ease;
+}
+
+.v2-parallax-card:hover {
   will-change: transform;
 }
 

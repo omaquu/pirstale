@@ -332,6 +332,7 @@ export default function VaultV2({
 
   const heroInWorkshop = (heroId: string) => workshopTray.heroes.includes(heroId)
   const gearInWorkshop = (itemId: string) => workshopTray.gear.includes(itemId)
+  const workshopTrayCount = workshopTray.heroes.length + workshopTray.gear.length
   const toggleHeroWorkshop = (row: HeroRow) => {
     const inTray = heroInWorkshop(row.hero.id)
     const next = inTray
@@ -935,7 +936,9 @@ export default function VaultV2({
               </button>
             )}
             <button type="button" className="v2-btn-obsidian" onClick={() => onGoTo('binder')}>📖 Keräilykortit</button>
-            <button type="button" className="v2-btn-gold" onClick={() => onGoTo('workshop')}>⚔ Korttipaja</button>
+            <button type="button" className="v2-btn-gold" onClick={() => onGoTo('workshop')}>
+              ⚔ Korttipaja{workshopTrayCount > 0 ? ` (${workshopTrayCount})` : ''}
+            </button>
           </div>
         </div>
 
@@ -1029,6 +1032,7 @@ export default function VaultV2({
                 {pagedHeroes.map(({ row, eqCount, upLvl, active, power }) => {
                   const card = assembleCard(row.draft, row.condition)
                   const inShowcase = hasShowcaseEntry('hero', row.hero.id)
+                  const inWorkshop = heroInWorkshop(row.hero.id)
                   const isFav = favoriteIds.includes(row.hero.id)
                   const isNew = newHeroSet.has(row.hero.id)
                   return (
@@ -1050,6 +1054,7 @@ export default function VaultV2({
                       <div className="v2-vault-all-right-badges is-below-fav">
                         {upLvl > 0 && <span className="v2-vault-up-pill">+{upLvl}</span>}
                         {eqCount > 0 && <span className="v2-vault-eq-pill">⚔ {eqCount}</span>}
+                        {inWorkshop && <span className="v2-vault-vitriini-pill" title="Korttipajassa">⚒</span>}
                         {inShowcase && <span className="v2-vault-vitriini-pill" title="Lasivitriinissä">🏛</span>}
                       </div>
                       <div
@@ -1066,15 +1071,27 @@ export default function VaultV2({
                         <span className="v2-parallax-glare" aria-hidden="true" />
                       </div>
                       <div className="v2-vault-col-foot">
-                        <span>{maxGearSlotsForTier(row.hero) + 1}/6 paikkaa</span>
-                        <button
-                          type="button"
-                          className={`v2-vault-col-select ${active ? 'is-active' : ''}`}
-                          disabled={active || busy || requiresLogin}
-                          onClick={() => void selectHero(row.hero.id)}
-                        >
-                          {active ? '★ Aktiivinen' : 'Valitse'}
-                        </button>
+                        <span>{maxGearSlotsForTier(row.hero) + 1}/6</span>
+                        <div className="v2-vault-col-btns">
+                          {!requiresLogin && (
+                            <button
+                              type="button"
+                              className={`v2-vault-col-workshop ${inWorkshop ? 'is-in' : ''}`}
+                              title={inWorkshop ? 'Poista Korttipajan omalta pöydältä (säilyy varastossa)' : 'Lähetä Korttipajan omaan näkymään'}
+                              onClick={() => toggleHeroWorkshop(row)}
+                            >
+                              {inWorkshop ? '✓ Pajassa' : '⚒ Korttipajaan'}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className={`v2-vault-col-select ${active ? 'is-active' : ''}`}
+                            disabled={active || busy || requiresLogin}
+                            onClick={() => void selectHero(row.hero.id)}
+                          >
+                            {active ? '★' : 'Valitse'}
+                          </button>
+                        </div>
                       </div>
                     </div>
                   )
@@ -1263,23 +1280,36 @@ export default function VaultV2({
                   <strong>✨ Päivitetyt aseet ja varusteet ({awakenedGearList.length} kpl)</strong>
                 </div>
                 <div className="v2-vault-gear-grid">
-                  {awakenedGearList.map(({ card: awCard, item }) => (
-                    <button
-                      key={awCard.id}
-                      type="button"
-                      className="collectible item-card v2-vault-gear-card v2-parallax-card"
-                      {...equipmentCardPrint(item)}
-                      onPointerMove={onShelfCardParallaxMove}
-                      onPointerLeave={onShelfCardParallaxLeave}
-                      onClick={() => setInspectCard({ kind: 'awakened', card: awCard, item })}
-                    >
-                      <span className="v2-vault-stack-count" title="Päivityksen laatu">
-                        {awCard.isMaxed ? '★ MAX' : `✨ ${awCard.qualityPct}%`}
-                      </span>
-                      <EquipmentCardFace item={item} state={slotLabels[item.slot]} awakenedStats={awCard.hiddenStats} />
-                      <span className="v2-parallax-glare" aria-hidden="true" />
-                    </button>
-                  ))}
+                  {awakenedGearList.map(({ card: awCard, item }) => {
+                    const inWorkshop = gearInWorkshop(item.id)
+                    return (
+                      <div key={awCard.id} className="v2-vault-gear-tile">
+                        <button
+                          type="button"
+                          className="collectible item-card v2-vault-gear-card v2-parallax-card"
+                          {...equipmentCardPrint(item)}
+                          onPointerMove={onShelfCardParallaxMove}
+                          onPointerLeave={onShelfCardParallaxLeave}
+                          onClick={() => setInspectCard({ kind: 'awakened', card: awCard, item })}
+                        >
+                          <span className="v2-vault-stack-count" title="Päivityksen laatu">
+                            {awCard.isMaxed ? '★ MAX' : `✨ ${awCard.qualityPct}%`}
+                          </span>
+                          <EquipmentCardFace item={item} state={slotLabels[item.slot]} awakenedStats={awCard.hiddenStats} />
+                          <span className="v2-parallax-glare" aria-hidden="true" />
+                        </button>
+                        {!requiresLogin && (
+                          <button
+                            type="button"
+                            className={`v2-vault-gear-workshop-btn ${inWorkshop ? 'is-in' : ''}`}
+                            onClick={() => toggleGearWorkshop(item)}
+                          >
+                            {inWorkshop ? '✓ Korttipajassa' : '⚒ Lähetä Korttipajaan'}
+                          </button>
+                        )}
+                      </div>
+                    )
+                  })}
                 </div>
               </div>
             )}
@@ -1303,25 +1333,35 @@ export default function VaultV2({
                   const inWorkshop = gearInWorkshop(item.id)
                   const isNew = newGearSet.has(item.id)
                   return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      className={`collectible item-card v2-vault-gear-card v2-parallax-card ${isNew ? 'is-new-card' : ''}`}
-                      {...equipmentCardPrint(item)}
-                      onPointerMove={onShelfCardParallaxMove}
-                      onPointerLeave={onShelfCardParallaxLeave}
-                      onClick={() => setInspectCard({ kind: 'gear', item, count })}
-                    >
-                      {isNew && <span className="v2-vault-new-badge">✦ UUSI</span>}
-                      {count > 1 && <span className="v2-vault-stack-count">×{count}</span>}
-                      {(inShowcase || inWorkshop) && (
-                        <span className="v2-vault-power-top-left" title={inWorkshop ? 'Korttipajassa' : 'Lasivitriinissä'}>
-                          {inWorkshop ? '⚒' : ''}{inShowcase ? '🏛' : ''}
-                        </span>
+                    <div key={item.id} className="v2-vault-gear-tile">
+                      <button
+                        type="button"
+                        className={`collectible item-card v2-vault-gear-card v2-parallax-card ${isNew ? 'is-new-card' : ''}`}
+                        {...equipmentCardPrint(item)}
+                        onPointerMove={onShelfCardParallaxMove}
+                        onPointerLeave={onShelfCardParallaxLeave}
+                        onClick={() => setInspectCard({ kind: 'gear', item, count })}
+                      >
+                        {isNew && <span className="v2-vault-new-badge">✦ UUSI</span>}
+                        {count > 1 && <span className="v2-vault-stack-count">×{count}</span>}
+                        {(inShowcase || inWorkshop) && (
+                          <span className="v2-vault-power-top-left" title={inWorkshop ? 'Korttipajassa' : 'Lasivitriinissä'}>
+                            {inWorkshop ? '⚒' : ''}{inShowcase ? '🏛' : ''}
+                          </span>
+                        )}
+                        <EquipmentCardFace item={item} state={slotLabels[item.slot]} />
+                        <span className="v2-parallax-glare" aria-hidden="true" />
+                      </button>
+                      {!requiresLogin && (
+                        <button
+                          type="button"
+                          className={`v2-vault-gear-workshop-btn ${inWorkshop ? 'is-in' : ''}`}
+                          onClick={() => toggleGearWorkshop(item)}
+                        >
+                          {inWorkshop ? '✓ Korttipajassa' : '⚒ Lähetä Korttipajaan'}
+                        </button>
                       )}
-                      <EquipmentCardFace item={item} state={slotLabels[item.slot]} />
-                      <span className="v2-parallax-glare" aria-hidden="true" />
-                    </button>
+                    </div>
                   )
                 })}
               </div>

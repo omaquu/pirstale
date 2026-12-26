@@ -371,6 +371,7 @@ function AnimatedBossChest({
   packOnly = false,
   idleDice = false,
   chestScale = 0.66,
+  onLidOpen,
   dramaticBeam = false,
 }: {
   open: boolean
@@ -379,15 +380,23 @@ function AnimatedBossChest({
   packOnly?: boolean
   idleDice?: boolean
   chestScale?: number
+  onLidOpen?: () => void
   dramaticBeam?: boolean
 }) {
   const group = useRef<Group>(null)
   const lid = useRef(0)
+  const announced = useRef(false)
   const chestOpen = open && !activeDice
   useFrame(({ clock }, delta) => {
     const dt = Math.min(delta, 0.05)
     const target = chestOpen ? 1.76 : 0
     lid.current += (target - lid.current) * Math.min(1, dt * 7.5)
+    if (!chestOpen) announced.current = false
+    if (chestOpen && onLidOpen && !announced.current && lid.current >= target * 0.985) {
+      lid.current = target
+      announced.current = true
+      onLidOpen()
+    }
     if (group.current) {
       const t = clock.getElapsedTime()
       const tremble = activeDice ? Math.sin(t * 28) * 0.025 : 0
@@ -422,6 +431,7 @@ export function LootChestVisual({
   idleDice = false,
   hideInteriorReward = false,
   chestScale = 0.66,
+  onLidOpen,
   dramaticBeam = false,
   onReady,
 }: {
@@ -433,6 +443,7 @@ export function LootChestVisual({
   idleDice?: boolean
   hideInteriorReward?: boolean
   chestScale?: number
+  onLidOpen?: () => void
   dramaticBeam?: boolean
   onReady?: () => void
 }) {
@@ -477,7 +488,7 @@ export function LootChestVisual({
         <Canvas
           dpr={[1, 1.5]}
           resize={{ offsetSize: true }}
-          camera={{ position: [0, chestScale > 1.1 ? 0.56 : 0.64, chestScale > 1.1 ? 2.45 : 3.3], fov: 35, near: 0.1, far: 15 }}
+          camera={{ position: [0, chestScale > 1.1 ? 0.56 : 0.64, chestScale > 1.1 ? 2.45 : 3.3], fov: onLidOpen ? 41 : 35, near: 0.1, far: 15 }}
           gl={{ alpha: true, antialias: false, powerPreference: 'high-performance' }}
           onCreated={({ gl }) => {
             gl.setClearColor(0x000000, 0)
@@ -494,6 +505,7 @@ export function LootChestVisual({
               packOnly={packOnly}
               idleDice={idleDice}
               chestScale={chestScale}
+              onLidOpen={onLidOpen}
               dramaticBeam={dramaticBeam}
             />
           </Suspense>

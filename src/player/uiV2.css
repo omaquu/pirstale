@@ -4686,13 +4686,14 @@
 .v2-chest-modal-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 1700;
+  z-index: 10000;
   display: grid;
   place-items: center;
-  padding: 16px;
+  padding: 6px;
   background: radial-gradient(circle at 50% 42%, rgba(24, 14, 42, 0.72), rgba(5, 3, 12, 0.88));
   pointer-events: auto;
-  overflow: hidden;
+  overflow: auto;
+  overscroll-behavior: contain;
 }
 
 .v2-chest-modal-backdrop.is-impact {
@@ -4704,14 +4705,15 @@
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  width: min(1240px, 98vw);
+  width: min(980px, 96vw);
+  --prize-h: min(215px, 24dvh, 37vw);
   text-align: center;
 }
 
 .v2-chest-drop-stage {
   position: relative;
-  width: min(740px, 94vw);
-  height: min(490px, 50vh);
+  width: min(580px, 95vw);
+  height: min(394px, 42dvh, 58vw);
   display: grid;
   place-items: center;
   overflow: visible;
@@ -4759,10 +4761,10 @@
 /* Dramatic upward golden godrays shooting straight UP out of the open chest */
 .v2-chest-light-pillar {
   position: absolute;
-  bottom: 32%;
+  bottom: 46%;
   left: 50%;
-  width: min(780px, 94vw);
-  height: min(74vh, 700px);
+  width: min(420px, 78vw);
+  height: min(40vh, 380px);
   transform: translateX(-50%);
   transform-origin: bottom center;
   z-index: 5;
@@ -4886,23 +4888,23 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 16px;
+  gap: clamp(4px,1.3dvh,14px);
 }
 
 .v2-chest-loot-reveal h3 {
   margin: 0;
-  font: 700 32px/1.15 Georgia, serif;
+  font: 700 clamp(17px,3.2dvh,30px)/1.15 Georgia, serif;
   color: #ffebb0;
   text-shadow: 0 3px 16px rgba(0, 0, 0, 0.95), 0 0 24px rgba(255, 200, 82, 0.55);
-  animation: v2ReportModalIn 320ms ease-out both;
+
 }
 
 .v2-chest-loot-cards {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   justify-content: center;
-  align-items: flex-end;
-  gap: clamp(28px, 4.5vw, 60px);
+  align-items: flex-start;
+  gap: min(3vw, 48px);
   width: 100%;
   padding: 6px 0 4px;
 }
@@ -4913,19 +4915,19 @@
   flex-direction: column;
   align-items: center;
   justify-content: flex-end;
-  gap: 12px;
-  min-width: 210px;
-  padding: 6px;
+  gap: min(1.2dvh,10px);
+  width: min(27vw, 225px);
+  min-width: 0;
+  padding: 0;
   border: 0;
   border-radius: 0;
   background: transparent;
   box-shadow: none;
-  opacity: 0;
-  animation: v2ChestLootFlyOut 720ms cubic-bezier(0.16, 0.92, 0.28, 1.08) both;
+  overflow-wrap: anywhere;
 }
 
 .v2-chest-loot-item strong {
-  font: 800 20px/1.2 system-ui, sans-serif;
+  font: 800 clamp(12px,1.7vw,18px)/1.2 system-ui, sans-serif;
   color: #fff4d2;
   text-shadow: 0 2px 10px rgba(0, 0, 0, 0.96), 0 0 14px rgba(255, 198, 86, 0.45);
 }
@@ -4933,8 +4935,8 @@
 /* Glowing Pirstale P-coin reward (2x enlarged) */
 .v2-chest-coin-stage {
   position: relative;
-  width: 210px;
-  height: 210px;
+  width: min(100%, var(--prize-h));
+  height: var(--prize-h);
   display: grid;
   place-items: center;
 }
@@ -4952,6 +4954,8 @@
 .v2-chest-p-coin {
   position: relative;
   z-index: 2;
+  width: min(90%, calc(.75 * var(--prize-h)));
+  height: auto;
   filter: drop-shadow(0 14px 26px rgba(0, 0, 0, 0.85)) drop-shadow(0 0 26px rgba(255, 212, 92, 0.78));
   animation: v2ChestFloatGentle 2.8s ease-in-out infinite;
 }
@@ -4959,8 +4963,8 @@
 /* Clickable pack reward (2x enlarged) with rotating glowing energy aura behind it */
 .v2-chest-pack-stage {
   position: relative;
-  width: 224px;
-  height: 280px;
+  width: min(100%, calc(var(--prize-h) * .74));
+  height: var(--prize-h);
   display: grid;
   place-items: center;
   padding: 0;
@@ -4976,7 +4980,7 @@
 
 .v2-chest-pack-orbit {
   position: absolute;
-  inset: -8px -18px;
+  inset: 3% -4%;
   border-radius: 50%;
   background: conic-gradient(
     from 0deg,
@@ -5009,8 +5013,8 @@
 .v2-chest-pack-img {
   position: relative;
   z-index: 2;
-  width: 184px;
-  height: auto;
+  width: 94%;
+  height: var(--prize-h);
   aspect-ratio: 532 / 780;
   object-fit: contain;
   border-radius: 9px;
@@ -5019,8 +5023,8 @@
 }
 
 .v2-chest-item-open-btn {
-  min-width: 134px;
-  padding: 9px 24px !important;
+  min-width: min(100%, 94px);
+  padding: min(8px,1dvh) 8px !important;
   font-size: 16px !important;
   font-weight: 800 !important;
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.65), 0 0 18px rgba(246, 198, 92, 0.42);
@@ -5122,23 +5126,22 @@
   }
 }
 
-@keyframes v2ChestLootFlyOut {
-  0% {
-    transform: translate3d(var(--fly-from-x, 0px), -190px, 0) scale(0.16);
-    opacity: 0;
-  }
-  42% {
-    transform: translate3d(calc(var(--fly-from-x, 0px) * 0.25), -230px, 0) scale(0.88);
-    opacity: 1;
-  }
-  78% {
-    transform: translate3d(0, 8px, 0) scale(1.06);
-    opacity: 1;
-  }
-  100% {
-    transform: translate3d(0, 0, 0) scale(1);
-    opacity: 1;
-  }
+.v2-chest-loot-reveal[data-revealed="true"] :is(strong, .v2-chest-item-open-btn, h3) {
+  animation: v2ChestCaption 230ms ease-out var(--reward-delay, 720ms) both;
+}
+@keyframes v2ChestCaption {
+  from { opacity: 0; transform: translateY(5px); visibility: hidden; }
+  to { opacity: 1; transform: none; visibility: visible; }
+}
+@media (max-height: 540px) {
+  .v2-chest-drop-stage { height: 33dvh; }
+  .v2-chest-loot-reveal, .v2-chest-loot-cards { padding: 0; gap: 3px; }
+  .v2-chest-loot-item strong { font-size: 12px; }
+  .v2-chest-modal-shell { gap: 0; }
+  .v2-chest-modal-shell button:not(.v2-chest-pack-stage) { min-height: 28px; padding: 2px 8px !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .v2-chest-modal-backdrop, .v2-chest-modal-backdrop * { animation: none !important; }
 }
 
 @keyframes v2ChestPackOrbitSpin {

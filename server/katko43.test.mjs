@@ -576,6 +576,15 @@ test('AFK-lopputilitys ja arkisto ovat atomisia; kausiraja vapauttaa kortit, ei 
   assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check,'ok')
 })
 
+test('HP705: vain aktivoitu julkaisu käyttää uutta Kätköä, huoltokytkin ohittaa julkaisun', async () => {
+  const { katkoRelease } = await import('./katko43/release.mjs')
+  assert.equal(katkoRelease(undefined, false), '0')
+  assert.equal(katkoRelease(undefined, true), '1')
+  assert.equal(katkoRelease('0', true), '0')
+  assert.equal(katkoRelease('1', false), '1')
+  assert.equal(katkoRelease('false', true), '0')
+})
+
 test('Uuden päivityksen migraatio ei poista kortteja tai aja erillistä siivousta',()=>{
   const updater=readFileSync(new URL('../scripts/update-hp705.sh',import.meta.url),'utf8')
   assert.ok(!updater.includes('cleanup-non-usvavala'))

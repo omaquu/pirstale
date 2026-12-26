@@ -58,6 +58,18 @@ fi
 chown -R root:root "$stage"
 chmod -R u=rwX,go=rX "$stage"
 (cd "$stage" && "$NODE_BIN" --test server/launch-packs.test.mjs server/hourly-drop.test.mjs server/drop-host.test.mjs server/sqlite-d1.test.mjs server/server-update.test.mjs server/katko43.test.mjs server/unitRaid43.test.mjs)
+# The owner-approved cutover is for the HP705 Admin release only. Manual
+# installs stay staged unless the operator explicitly opts in. Keep an existing activation.
+activate=0
+if [[ -f "$app/KATKO43_ENABLED" || ${PIRSTALE_ACTIVATE_KATKO43:-} == 1 ]]; then
+  activate=1
+elif [[ ${PIRSTALE_DEPLOYED_COMMIT:-} =~ ^[0-9a-f]{40}$ ]]; then
+  # Do not switch a running account server ahead of the matching browser release.
+  curl -fsS --max-time 12 "https://pirstale.omaquu.com/version.json?release=$PIRSTALE_DEPLOYED_COMMIT" |
+    "$NODE_BIN" --input-type=module -e 'let s=""; for await (const chunk of process.stdin) s+=chunk;
+      if (JSON.parse(s).build !== process.env.PIRSTALE_DEPLOYED_COMMIT.slice(0,16)) throw Error("Wait for the matching Pages release before updating HP705.")'
+  activate=1
+fi
 rollback() {
   trap - ERR INT TERM
   if [[ -d $prev ]]; then
@@ -83,11 +95,18 @@ systemctl stop "$unit"
 runuser -u pirstale-api -- "$NODE_BIN" "$stage/scripts/ensure-player-bans.mjs" "$db" "$stage/migrations/0005_player_bans.sql"
 # Add the Kätkö tables without changing any player's inventory or jobs.
 runuser -u pirstale-api -- "$NODE_BIN" "$stage/server/katko43/migrate.mjs" "$db"
+if [[ $activate == 1 ]]; then
+  install -o root -g root -m 0644 /dev/null "$stage/KATKO43_ENABLED"
+fi
 mv "$app" "$prev"
 mv "$stage" "$app"
 systemctl start "$unit"
 curl -fsS --retry 8 --retry-connrefused --retry-delay 1 --max-time 5 http://127.0.0.1:8788/api/drops -o /dev/null
-curl -fsS --max-time 5 http://127.0.0.1:8788/api/katko43/status -o /dev/null
+katko_status=$(curl -fsS --max-time 5 http://127.0.0.1:8788/api/katko43/status)
+printf 'Kätkö 0.43: %s\n' "$katko_status"
+if [[ $activate == 1 && $katko_status != '{"enabled":true}' ]]; then
+  printf 'Kätkö maintenance override active. Check PIRSTALE_KATKO43 in service settings.\n' >&2
+fi
 for provider in twitch kick; do
   curl -fsS --max-time 5 "http://127.0.0.1:8788/api/auth/player?provider=$provider" -o /dev/null
 done

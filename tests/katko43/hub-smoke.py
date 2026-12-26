@@ -18,7 +18,7 @@ with tempfile.TemporaryDirectory() as tmp:
     key=secrets.token_hex(32);owner=str(uuid.uuid4());now=int(time.time()*1000)
     data={'profileId':owner,'name':'Koe','exp':now+240000,'provider':'local'}
     raw=enc(json.dumps(data).encode()); data['token']=raw+'.'+enc(hmac.new(key.encode(),raw.encode(),hashlib.sha256).digest())
-    con.execute('insert into profiles values(?,?,?)',(owner,json.dumps({'gold':500,'heroPackInventory':{'usvavala':4}}),now));con.commit();con.close()
+    con.execute('insert into profiles values(?,?,?)',(owner,json.dumps({'gold':500,'personalChests':3,'heroPackInventory':{'usvavala':4}}),now));con.commit();con.close()
     env={k:v for k,v in os.environ.items() if k.upper() in ('SYSTEMROOT','TEMP','TMP','PATH','WINDIR','USERPROFILE')}
     admin=secrets.token_hex(32)
     server=subprocess.Popen(['node','server/hosted-api.mjs'],env=dict(env,PIRSTALE_SQLITE_PATH=str(db),PORT='19043',PLAYER_SESSION_SECRET=key,PIRSTALE_ALLOWED_ORIGINS=base,PIRSTALE_KATKO43='1',PIRSTALE_ADMIN_TOKEN=admin),stdout=subprocess.PIPE)
@@ -60,6 +60,32 @@ with tempfile.TemporaryDirectory() as tmp:
             def click(name):
                 z=frame.evaluate('n=>read35().areas.find(a=>a[0]===n)||read35().areas.find(a=>a[0].startsWith(n))',name);assert z,(name,labels());q.mouse.click(*z[1:]);q.wait_for_timeout(300);frame.wait_for_function('!read35().busy');assert not frame.evaluate('read35().error'),frame.evaluate('read35().error')
             try:
+                q.emulate_media(reduced_motion='no-preference')
+                q.goto(base+'/play/#battle',wait_until='domcontentloaded')
+                dock=q.locator('.v2-dock-btn[title*=henkilökohtaista]').first
+                dock.wait_for(timeout=10000)
+                with q.expect_response(lambda r:'open_personal_chests' in r.url and r.request.method=='POST') as ans:
+                    dock.press('Enter',timeout=5500)
+                receipt=ans.value.json();assert receipt['ok'] and receipt['count']==3
+                stage=q.locator('.v2-chest-drop-stage.is-open');stage.wait_for(timeout=7000)
+                assert not q.locator('.v2-chest-loot-item').first.is_visible()
+                q.screenshot(path=str(shots/'chest43-open.jpg'))
+                q.locator('.v2-chest-loot-reveal[data-revealed=true]').wait_for(timeout=4000)
+                flights=q.locator('.v2-chest-loot-item').evaluate_all('els=>els.map(e=>{const a=e.getAnimations()[0];if(!a)return null; a.pause();a.currentTime=0;const r=e.firstElementChild.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})')
+                origin=stage.bounding_box(); print('Flight origins:',flights,'Chest:',origin)
+                assert len(flights)==3 and all(f and abs(f[0]-origin['x']-origin['width']/2)<2 and abs(f[1]-origin['y']-origin['height']*.56)<2 for f in flights)
+                q.locator('.v2-chest-loot-item').evaluate_all('els=>els.forEach((e,i)=>{e.getAnimations()[0].currentTime=660})')
+                q.screenshot(path=str(shots/'chest43-flight.jpg'))
+                q.locator('.v2-chest-loot-item').evaluate_all('els=>els.forEach(e=>e.getAnimations()[0].finish())')
+                q.wait_for_timeout(1450)
+                assert q.locator('.v2-chest-loot-item strong').all_text_contents()==[i['label'] for i in receipt['items']]
+                for w,h in [(1440,900),(390,844),(844,390)]:
+                    q.set_viewport_size(dict(width=w,height=h));q.wait_for_timeout(300)
+                    q.screenshot(path=str(shots/f'chest43-{w}.jpg'))
+                    assert q.locator('.v2-chest-loot-item, .v2-chest-loot-reveal button').evaluate_all('els=>els.every(e=>{const r=e.getBoundingClientRect();return r.x>=0&&r.right<=innerWidth+1&&r.y>=0&&r.bottom<=innerHeight+1})'),(w,h)
+                q.set_viewport_size(dict(width=1440,height=900))
+                q.locator('.v2-chest-loot-reveal').get_by_text('Sulje',exact=True).click(timeout=4000)
+                print('Chest 3/3 real items, flight and mobile: PASS')
                 q.goto(base+'/play/#hideout',wait_until='domcontentloaded');frame=enter();assert 'Mirellan kauppaan' in labels(),labels();print('Needs second free Hero: PASS')
                 add();add();click('Päivitä');heroes=[n for n in labels() if n.startswith('Hero ·')];assert len(heroes)==3,labels()
                 click(heroes[0]);click(heroes[2]);click('Vahvista');frame.wait_for_function('read35().g && read35().menu');print('Hero & tutorial',frame.evaluate('read35().seats42'))

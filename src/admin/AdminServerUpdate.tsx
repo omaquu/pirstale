@@ -31,6 +31,7 @@ export function AdminServerUpdate({ onUpdated }: { onUpdated?: () => void }) {
   const [starting, setStarting] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [katko, setKatko] = useState<boolean | null>(null)
   const [copied, setCopied] = useState(false)
   const polling = useRef(false)
   const prevRunning = useRef(false)
@@ -59,6 +60,13 @@ export function AdminServerUpdate({ onUpdated }: { onUpdated?: () => void }) {
         return
       }
       setInfo(data as ServerUpdateInfo)
+      if (!data.running) {
+        const api = new URL(tableUrl, location.href)
+        api.searchParams.set('drops', '1')
+        const status = await fetch(api, {cache:'no-store', signal:AbortSignal.timeout(6000)})
+          .then(r => r.ok ? r.json() : null).catch(() => null)
+        setKatko(status ? status.katko43 === true : null)
+      }
       setError('')
       if (prevRunning.current && !data.running && data.status?.state === 'succeeded') {
         setNotice(data.status.message || 'HP705 päivitetty.')
@@ -85,7 +93,7 @@ export function AdminServerUpdate({ onUpdated }: { onUpdated?: () => void }) {
   }, [load])
 
   async function triggerUpdate() {
-    if (!window.confirm('Päivitetäänkö HP705-palvelin uusimpaan GitHub main -versioon? Palvelin ottaa automaattisesti SQLite-varmuuskopion ja käynnistyy uudelleen muutamassa sekunnissa.')) {
+    if (!window.confirm('Päivitetäänkö HP705-palvelin uusimpaan GitHub main -versioon? Uusi Kätkö korvaa vanhan. Palvelin ottaa SQLite-varmuuskopion ja käynnistyy uudelleen. Kausi ei vaihdu.')) {
       return
     }
     setStarting(true)
@@ -134,6 +142,7 @@ export function AdminServerUpdate({ onUpdated }: { onUpdated?: () => void }) {
       <h2>HP705-palvelimen päivitys ({host})</h2>
       <p>Päivittää HP705:n suoraan GitHubin <code>omaquu/pirstale</code>-haaran <code>main</code> uusimpaan versioon ilman SSH-yhteyttä. Ennen vaihtoa otetaan automaattinen SQLite-varmuuskopio ja ajetaan testit.</p>
 
+      {info && !info.running && <p role="status">Kätkö 0.43: {katko === null ? 'tilaa ei voitu tarkistaa' : katko ? 'käytössä · vanha Kätkö suljettu' : 'ei käytössä · tarkista päivitys ja huoltoasetus'}</p>}
       {error && <p className="admin-notice" role="alert">{error}</p>}
       {notice && <p className="admin-notice" role="status">{notice}</p>}
 

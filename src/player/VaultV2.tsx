@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { PersonalChest, type ChestLootEntry, type ChestReceipt } from './PersonalChest'
 import { sendKatko43 } from './sendKatko43'
 import { UnitRoster43 } from './UnitRoster43'
 import { packArt } from '../cards/artUrls'
@@ -181,6 +182,7 @@ export default function VaultV2({
   const [showcasePickerOpen, setShowcasePickerOpen] = useState(false)
   const [showcasePickerTab, setShowcasePickerTab] = useState<VaultTab>('heroes')
   const katko = useKatkoPacks()
+  const [chestModal, setChestModal] = useState<ChestReceipt | null>(null)
   const [openTarget, setOpenTarget] = useState<OwnedPackEntry | null>(null)
   const [opening, setOpening] = useState(false)
   const [notice, setNotice] = useState('')
@@ -883,10 +885,10 @@ export default function VaultV2({
     setBusy(true)
     try {
       const res = await workshopFetch('?open_personal_chests=1', { method: 'POST', signal: AbortSignal.timeout(8000) })
-      const body = await res.json().catch(() => null) as { ok?: boolean; count?: number; items?: { label: string }[]; error?: string } | null
+      const body = await res.json().catch(() => null) as { ok?: boolean; count?: number; items?: ChestLootEntry[]; error?: string } | null
       if (!res.ok || !body?.ok) setNotice(body?.error ?? 'Arkkujen avaus epäonnistui.')
       else {
-        setNotice(`🎁 Avasit ${body.count ?? 1} arkkua: ${(body.items ?? []).map((i) => i.label).join(' + ')}!`)
+        setChestModal({count:body.count ?? 1, items:body.items ?? []})
         window.dispatchEvent(new Event('pirstale:inventory'))
       }
     } finally { setBusy(false) }
@@ -1843,6 +1845,12 @@ export default function VaultV2({
         </div>
       )}
 
+      {chestModal && <PersonalChest receipt={chestModal} onClose={() => setChestModal(null)} onPack={item => {
+        const owned = ownedPacks.find(p => p.artId === item.kind || p.packId === item.kind)
+        if (!owned) { setNotice('Pakka on varastossa. Päivitä pelitilanne.'); setChestModal(null); return }
+        setChestModal(null)
+        setOpenTarget(owned)
+      }} />}
       {openTarget && (openTarget.kind === 'Beast' || openTarget.kind === 'Soldier' ? (
         <KatkoPackOpening
           kind={openTarget.kind}

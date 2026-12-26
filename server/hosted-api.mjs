@@ -5,6 +5,7 @@ import { isAbsolute } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { bossHourMs, normalizeProfile, publicTableState } from './workshop-core.mjs'
 import { maxUsesForTier } from '../src/cards/equipment.mjs'
+import { katkoRelease } from './katko43/release.mjs'
 import { createKatko43 } from './katko43/adapter.mjs'
 import { createSqliteD1 } from './sqlite-d1.mjs'
 import { corsHeaders, createRaidEngine, MAX_RULES_BODY_BYTES, playerLoginRequest, twitchIdToUuid, verifyTwitchJwt, workshopRequest } from '../worker/workshop-api.ts'
@@ -34,6 +35,7 @@ database.prepare('SELECT id FROM table_state LIMIT 0').all()
 const workshopDb = new DatabaseSync(databasePath, { timeout: 5000 })
 workshopDb.exec('PRAGMA foreign_keys=ON')
 const env = { ...process.env, DB: createSqliteD1(workshopDb) }
+env.PIRSTALE_KATKO43 = katkoRelease(process.env.PIRSTALE_KATKO43)
 env.katko43 = createKatko43(workshopDb,env)
 if (env.katko43) database.exec('PRAGMA busy_timeout=0')
 const rawProvider = (env.PIRSTALE_DROP_PROVIDER ?? '').trim().toLowerCase()

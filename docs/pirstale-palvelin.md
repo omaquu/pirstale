@@ -35,7 +35,7 @@ GitHubin Pages-julkaisu rakentaa selaimen tiedostot. Taustakoodin päivityksess�
 
 SQLite-skeemaa muutettaessa testaa migraatio erillisellä kopiolla ja ota SQLite-varmuuskopio. `scripts/create-hosted-database.mjs` luo uuden tiedoston ja tarkistaa tuonnin eheyden. Käytä sitä uuteen tietokantaan tai testituontiin. Säilytä tuotantotallennukset ja tunnisteet palvelimella.
 
-Pelaajien hallinta vaatii migraation `migrations/0005_player_bans.sql` käytössä olevaan SQLite-tietokantaan ennen API-version käynnistystä. Käytä migraatiota tietokantakopioon ensin ja varmista, että `player_bans`-taulu syntyy. `scripts/update-hp705.sh` tekee tämän automaattisesti, jos taulu puuttuu, siivoaa vanhat ei-Usvavala-kortit, ja palautuu edelliseen koodiin, jos migraatio tai käynnistys epäonnistuu. Profiilin poistaminen tyhjentää kokoelman, saldon ja avoimet myynnit. Voimassa oleva bänni säilyy erikseen ja sen voi purkaa Adminin Pelaajat-välilehdellä.
+Pelaajien hallinta vaatii migraation `migrations/0005_player_bans.sql` käytössä olevaan SQLite-tietokantaan ennen API-version käynnistystä. Käytä migraatiota tietokantakopioon ensin ja varmista, että `player_bans`-taulu syntyy. `scripts/update-hp705.sh` edellyttää varmistusvaiheessa jo 0005-kantaa. Päivitys ei poista kortteja. Ylläpidon hyväksytty palvelinpäivitys ottaa käyttöön Kätkön 0.43 ja sulkee vanhan tilan. Tarkista `katko43:true` vastauksessa `/api/workshop/table?drops=1`. Aktivoinnin jälkeen älä palauta Hero-varauksia tuntematonta palvelinta. Katso [vaihto ja palautus](../server/katko43/README.md). Profiilin poistaminen tyhjentää kokoelman, saldon ja avoimet myynnit. Voimassa oleva bänni säilyy erikseen ja sen voi purkaa Adminin Pelaajat-välilehdellä.
 
 ## Yhden napin päivitys Admin-paneelista
 

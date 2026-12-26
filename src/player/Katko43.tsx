@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { isBrowserLocalTable, tableUrl, workshopFetch } from '../cards/practice'
 import { KatkoPackOpening, type KatkoPackKind } from '../viewer/PackKatko43'
@@ -8,13 +8,13 @@ import { playerSession } from './account'
 const commands = new Set(['sync', 'turn', 'assign', 'enlist'])
 const tabs = new Set(['battle', 'inventory', 'shop', 'market', 'workshop'])
 type Reveal = { kind: KatkoPackKind; picks: number[] }
-export default function Katko43({ children }: { children: ReactNode }) {
-  const [mode, setMode] = useState<'pending'|'legacy'|'active'|'error'>('pending')
+export default function Katko43() {
+  const [mode, setMode] = useState<'pending'|'maintenance'|'active'|'error'>('pending')
   const [retry, setRetry] = useState(0)
   const frame = useRef<HTMLIFrameElement>(null)
   const [reveal, setReveal] = useState<Reveal | null>(null)
   useEffect(() => {
-    if (isBrowserLocalTable()) { setMode('legacy'); return }
+    if (isBrowserLocalTable()) { setMode('maintenance'); return }
     let alive = true
     // The pre-upgrade host answers unknown paths with a CORS-less 404. Use
     // its existing read-only announcement endpoint during the rollout instead.
@@ -27,7 +27,7 @@ export default function Katko43({ children }: { children: ReactNode }) {
         if (typeof v.katko43 === 'boolean') return v.katko43
         if (Number.isFinite(v.now) && 'drop' in v) return false
         throw Error()
-      }).then(enabled => { if (alive) setMode(enabled ? 'active' : 'legacy') })
+      }).then(enabled => { if (alive) setMode(enabled ? 'active' : 'maintenance') })
       .catch(() => { if (alive) setMode('error') })
     return () => { alive = false }
   }, [retry])
@@ -69,9 +69,22 @@ export default function Katko43({ children }: { children: ReactNode }) {
     window.addEventListener('message',onMessage)
     return () => { alive = false; window.removeEventListener('message',onMessage) }
   }, [mode])
-  if (mode === 'legacy') return children
-  if (mode === 'pending') return <p role="status">Tarkistetaan valtakuntaa…</p>
-  if (mode === 'error') return <button onClick={()=>{setMode('pending');setRetry(n=>n+1)}}>Yhteys katkesi · Yritä uudelleen</button>
+  useEffect(() => {
+    if ((mode !== 'maintenance' && mode !== 'error') || isBrowserLocalTable()) return
+    const timer = window.setTimeout(() => setRetry(n => n + 1), 20000)
+    return () => clearTimeout(timer)
+  }, [mode, retry])
+  if (mode !== 'active') return createPortal(
+    <div style={{position:'fixed',inset:0,zIndex:1000,display:'grid',placeItems:'center',overflow:'auto',background:'rgba(12,9,21,.82)'}}>
+      <section role="status" style={{textAlign:'center',padding:24,width:'min(94vw,480px)',boxSizing:'border-box',color:'#fff2d6',border:'1px solid #b78a48',borderRadius:14,background:'#21192e'}}>
+        <h2 style={{fontFamily:'Georgia,serif',color:'#ffdc95',marginTop:0}}>Kätkö 0.43</h2>
+        <p>{mode === 'error' ? 'Yhteys pelipalvelimeen katkesi.' : mode === 'pending' ? 'Tarkistetaan valtakuntaa…' : isBrowserLocalTable() ? 'Kätkö vaatii yhteyden Pirstaleen pelipalvelimeen.' : 'Uusi Kätkö odottaa palvelimen päivitystä. Peli avautuu automaattisesti, kun päivitys on valmis.'}</p>
+        <div style={{display:'flex',justifyContent:'center',gap:12,flexWrap:'wrap'}}>
+          {mode !== 'pending' && <button className="v2-btn-gold" onClick={()=>{setMode('pending');setRetry(n=>n+1)}}>Tarkista uudelleen</button>}
+          <button className="v2-btn-obsidian" onClick={()=>{location.hash='battle'}}>Takaisin taisteluun</button>
+        </div>
+      </section>
+    </div>,document.body)
   return createPortal(<>
     <iframe ref={frame} title="Kätkö 0.43" src={`${import.meta.env.BASE_URL}katko43/index.html`}
       style={{position:'fixed',inset:0,width:'100%',height:'100%',border:0,zIndex:1000,background:'#100c19'}} />

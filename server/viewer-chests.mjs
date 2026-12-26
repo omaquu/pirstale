@@ -147,8 +147,8 @@ export function createViewerChests({
       return { kind: 'equipment', packId: 'equipment', label: 'Equipment-korttipakka' }
     }
     const coinTier = pick(100)
-    const cents = coinTier < 45 ? 25 : coinTier < 80 ? 50 : coinTier < 95 ? 75 : 100
-    return { kind: 'coin', cents, label: `${formatCoins(cents / 100)} kolikkoa` }
+    const cents = coinTier < 36 ? 100 : coinTier < 66 ? 150 : coinTier < 84 ? 200 : coinTier < 94 ? 250 : 300
+    return { kind: 'coin', cents, label: cents === 100 ? '1 kulta' : `${formatCoins(cents / 100)} kultaa` }
   }
 
   function awardChestTo(key, name, provider = 'twitch') {

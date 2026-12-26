@@ -20,11 +20,11 @@ import { HeroCard, MiniHeroCard } from '../viewer/HeroCard'
 import { PackOpeningModal, type PackModalData } from '../viewer/PackOpeningModal'
 import { awardedHeroCards, awardedItems } from '../viewer/PackRewardCards'
 import { BossCard25D } from '../overlay/RaidOverlayHud'
-import type { DropRewardVisual } from '../overlay/drop/LootChestVisual'
 import { favoriteLimit, loadCollection, persist, type Save } from '../viewer/playerProfile'
 import { playerSession } from './account'
 import { formatPartyBattleEvents } from './BattleLog'
 import { DraggablePanelV2 } from './DraggablePanelV2'
+import { PirstaleCoinIcon } from './PirstaleCoinIcon'
 import { PlayerChatBox } from './PlayerChatBox'
 import { boosterPacks, equipmentPack, findShopPack, packContents } from './trading.mjs'
 import { updateUiSettings, useUiSettings } from './uiSettings'
@@ -550,7 +550,7 @@ export function BattleHudV2({
   const [openingPack, setOpeningPack] = useState(false)
   const [openPackTarget, setOpenPackTarget] = useState<OwnedPackEntry | null>(null)
   const [chestModal, setChestModal] = useState<{
-    stage: 'dropping' | 'open'
+    stage: 'loading' | 'dropping' | 'impact' | 'open'
     count: number
     items: ChestLootEntry[]
   } | null>(null)
@@ -1085,7 +1085,7 @@ export function BattleHudV2({
         setNotice(body?.error ?? 'Arkkujen avaus epäonnistui.')
       } else {
         const items = (body.items ?? []).filter(Boolean)
-        setChestModal({ stage: 'dropping', count: body.count ?? Math.max(1, items.length), items })
+        setChestModal({ stage: 'loading', count: body.count ?? Math.max(1, items.length), items })
         window.dispatchEvent(new Event('pirstale:inventory'))
       }
     } catch {
@@ -1095,13 +1095,85 @@ export function BattleHudV2({
     }
   }
 
-  // Transition 3D chest drop -> burst open after landing impact
+  // Synthesize heavy stone slam + bright golden chest-open audio via WebAudio
+  function playChestSound(phase: 'impact' | 'open') {
+    try {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+      if (!AudioCtx) return
+      const ctx = new AudioCtx()
+      const now = ctx.currentTime
+      if (phase === 'impact') {
+        const sub = ctx.createOscillator()
+        const subGain = ctx.createGain()
+        sub.type = 'sine'
+        sub.frequency.setValueAtTime(118, now)
+        sub.frequency.exponentialRampToValueAtTime(34, now + 0.34)
+        subGain.gain.setValueAtTime(0.28, now)
+        subGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.38)
+        sub.connect(subGain).connect(ctx.destination)
+        sub.start(now)
+        sub.stop(now + 0.4)
+
+        const bufLen = Math.floor(ctx.sampleRate * 0.24)
+        const noiseBuf = ctx.createBuffer(1, bufLen, ctx.sampleRate)
+        const data = noiseBuf.getChannelData(0)
+        for (let i = 0; i < bufLen; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / bufLen, 1.8)
+        const noise = ctx.createBufferSource()
+        noise.buffer = noiseBuf
+        const lp = ctx.createBiquadFilter()
+        lp.type = 'lowpass'
+        lp.frequency.setValueAtTime(420, now)
+        const nGain = ctx.createGain()
+        nGain.gain.setValueAtTime(0.22, now)
+        nGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.24)
+        noise.connect(lp).connect(nGain).connect(ctx.destination)
+        noise.start(now)
+      } else {
+        const notes = [523.25, 659.25, 783.99, 1046.5, 1318.51]
+        notes.forEach((freq, i) => {
+          const osc = ctx.createOscillator()
+          const g = ctx.createGain()
+          osc.type = 'triangle'
+          const t0 = now + i * 0.055
+          osc.frequency.setValueAtTime(freq, t0)
+          g.gain.setValueAtTime(0.0001, t0)
+          g.gain.linearRampToValueAtTime(0.11, t0 + 0.02)
+          g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.55)
+          osc.connect(g).connect(ctx.destination)
+          osc.start(t0)
+          osc.stop(t0 + 0.58)
+        })
+      }
+      window.setTimeout(() => { void ctx.close().catch(() => {}) }, 1200)
+    } catch {}
+  }
+
+  // Fallback so chest drop starts even if Canvas onReady is delayed
   useEffect(() => {
-    if (!chestModal || chestModal.stage !== 'dropping') return
+    if (!chestModal || chestModal.stage !== 'loading') return
     const t = window.setTimeout(() => {
-      setChestModal((cur) => (cur ? { ...cur, stage: 'open' } : null))
-    }, 680)
+      setChestModal((cur) => (cur && cur.stage === 'loading' ? { ...cur, stage: 'dropping' } : cur))
+    }, 320)
     return () => clearTimeout(t)
+  }, [chestModal?.stage])
+
+  // Stage choreography: dropping from sky -> heavy ground slam & flying rocks -> burst open & loot fly-out
+  useEffect(() => {
+    if (!chestModal) return
+    if (chestModal.stage === 'dropping') {
+      const t = window.setTimeout(() => {
+        playChestSound('impact')
+        setChestModal((cur) => (cur && cur.stage === 'dropping' ? { ...cur, stage: 'impact' } : cur))
+      }, 500)
+      return () => clearTimeout(t)
+    }
+    if (chestModal.stage === 'impact') {
+      const t = window.setTimeout(() => {
+        playChestSound('open')
+        setChestModal((cur) => (cur && cur.stage === 'impact' ? { ...cur, stage: 'open' } : cur))
+      }, 420)
+      return () => clearTimeout(t)
+    }
   }, [chestModal?.stage])
 
   // Ordered OTHER participants for Battle mode:
@@ -2228,19 +2300,47 @@ export function BattleHudV2({
         </div>
       </DraggablePanelV2>
 
-      {/* 3D TREASURE CHEST DROP & OPENING MODAL */}
+      {/* 3D TREASURE CHEST SKY-DROP, ROCK IMPACT, LIGHT PILLAR & BOXLESS LOOT FLY-OUT */}
       {chestModal && (() => {
-        const first = chestModal.items[0]
-        const primaryReward: DropRewardVisual = first
-          ? { kind: first.kind, label: first.label }
-          : { kind: 'coin', label: 'Aarre' }
-        const wonPackEntry = chestModal.items.find((it) => it.kind !== 'coin')
-        const matchingOwnedPack = wonPackEntry
-          ? ownedPacks.find((p) => p.packId === wonPackEntry.kind || p.artId === wonPackEntry.kind)
-          : undefined
+        const rockShards = [
+          { dx: -175, dy: -82, rot: -145, size: 22, delay: 0 },
+          { dx: -130, dy: -115, rot: -92, size: 15, delay: 20 },
+          { dx: -95, dy: -55, rot: -210, size: 18, delay: 40 },
+          { dx: -210, dy: -42, rot: -175, size: 14, delay: 30 },
+          { dx: -62, dy: -128, rot: -65, size: 12, delay: 10 },
+          { dx: 68, dy: -124, rot: 78, size: 13, delay: 15 },
+          { dx: 112, dy: -62, rot: 195, size: 19, delay: 35 },
+          { dx: 148, dy: -108, rot: 128, size: 16, delay: 20 },
+          { dx: 188, dy: -74, rot: 162, size: 23, delay: 0 },
+          { dx: 220, dy: -38, rot: 215, size: 13, delay: 45 },
+          { dx: -152, dy: -26, rot: -120, size: 11, delay: 55 },
+          { dx: 164, dy: -24, rot: 140, size: 11, delay: 50 },
+        ]
+        const stardustMotes = Array.from({ length: 18 }, (_, i) => ({
+          left: 28 + ((i * 23) % 44),
+          delay: (i * 190) % 2400,
+          dur: 1700 + ((i * 271) % 1300),
+          size: 3 + (i % 4) * 1.6,
+          drift: ((i % 2 === 0 ? 1 : -1) * (10 + (i * 7) % 26)),
+        }))
+        const resolvePackTarget = (item: ChestLootEntry): OwnedPackEntry | null => {
+          if (item.kind === 'coin') return null
+          const found = ownedPacks.find((p) => p.packId === item.kind || p.artId === item.kind)
+          if (found) return found
+          return {
+            key: item.kind === 'usvavala' ? `h:${item.kind}` : `b:${item.kind}`,
+            packId: item.kind,
+            artId: item.kind,
+            name: item.kind === 'usvavala' ? 'Usvavala' : item.kind === 'weapons' ? 'Arsenal' : 'Equipment',
+            subtitle: item.label,
+            kind: item.kind === 'usvavala' ? 'hero' : 'booster',
+            count: 1,
+          }
+        }
+        const totalItems = chestModal.items.length
         return (
           <div
-            className="v2-chest-modal-backdrop"
+            className={`v2-chest-modal-backdrop is-${chestModal.stage}`}
             role="dialog"
             aria-modal="true"
             aria-label="Arkun avaus"
@@ -2249,44 +2349,124 @@ export function BattleHudV2({
             }}
           >
             <div className={`v2-chest-modal-shell is-${chestModal.stage}`}>
-              <div className="v2-chest-drop-stage">
-                <div className="v2-chest-impact-ring" aria-hidden="true" />
-                <Suspense fallback={<div className="v2-chest-loading">🎁</div>}>
-                  <LootChestVisual
-                    open={chestModal.stage === 'open'}
-                    reward={chestModal.stage === 'open' ? primaryReward : null}
-                  />
-                </Suspense>
+              <div className={`v2-chest-drop-stage is-${chestModal.stage}`}>
+                {/* Upward golden light beam & rising stardust from inside the open chest */}
+                {chestModal.stage === 'open' && (
+                  <>
+                    <div className="v2-chest-light-pillar" aria-hidden="true" />
+                    <div className="v2-chest-stardust" aria-hidden="true">
+                      {stardustMotes.map((m, idx) => (
+                        <span
+                          key={idx}
+                          className="v2-chest-stardust-mote"
+                          style={{
+                            left: `${m.left}%`,
+                            width: `${m.size}px`,
+                            height: `${m.size}px`,
+                            animationDelay: `${m.delay}ms`,
+                            animationDuration: `${m.dur}ms`,
+                            '--sd-drift': `${m.drift}px`,
+                          } as CSSProperties}
+                        />
+                      ))}
+                    </div>
+                  </>
+                )}
+
+                {/* Ground slam shockwaves, dust & flying rocks on impact! */}
+                {(chestModal.stage === 'impact' || chestModal.stage === 'open') && (
+                  <>
+                    <div className="v2-chest-impact-ring" aria-hidden="true" />
+                    <div className="v2-chest-impact-ring is-second" aria-hidden="true" />
+                    <div className="v2-chest-dust-cloud" aria-hidden="true" />
+                    <div className="v2-chest-rocks" aria-hidden="true">
+                      {rockShards.map((r, idx) => (
+                        <span
+                          key={idx}
+                          className="v2-chest-rock"
+                          style={{
+                            width: `${r.size}px`,
+                            height: `${Math.round(r.size * 0.78)}px`,
+                            animationDelay: `${r.delay}ms`,
+                            '--rk-dx': `${r.dx}px`,
+                            '--rk-dy': `${r.dy}px`,
+                            '--rk-rot': `${r.rot}deg`,
+                          } as CSSProperties}
+                        />
+                      ))}
+                    </div>
+                  </>
+                )}
+
+                <div className={`v2-chest-3d-body is-${chestModal.stage}`}>
+                  <Suspense fallback={null}>
+                    <LootChestVisual
+                      open={chestModal.stage === 'open'}
+                      hideInteriorReward
+                      chestScale={0.96}
+                      dramaticBeam
+                      onReady={() => {
+                        setChestModal((cur) => (cur && cur.stage === 'loading' ? { ...cur, stage: 'dropping' } : cur))
+                      }}
+                    />
+                  </Suspense>
+                </div>
               </div>
 
               {chestModal.stage === 'open' && (
                 <div className="v2-chest-loot-reveal">
                   <h3>{chestModal.count > 1 ? `✨ Avasit ${chestModal.count} arkkua!` : '✨ Arkku avattu!'}</h3>
                   <div className="v2-chest-loot-cards">
-                    {chestModal.items.map((item, idx) => (
-                      <div key={`${item.kind}-${idx}`} className={`v2-chest-loot-item is-${item.kind}`}>
-                        {item.kind === 'coin' ? (
-                          <span className="v2-chest-coin-medallion" aria-hidden="true">🪙</span>
-                        ) : (
-                          <img src={packArt(item.kind)} alt={item.label} className="v2-chest-pack-img" />
-                        )}
-                        <strong>{item.label}</strong>
-                      </div>
-                    ))}
+                    {chestModal.items.map((item, idx) => {
+                      const packTarget = resolvePackTarget(item)
+                      const mid = (totalItems - 1) / 2
+                      const fromX = Math.round((mid - idx) * 145)
+                      const openThisPack = () => {
+                        if (!packTarget) return
+                        setChestModal(null)
+                        setOpenPackTarget(packTarget)
+                      }
+                      return (
+                        <div
+                          key={`${item.kind}-${idx}`}
+                          className={`v2-chest-loot-item is-${item.kind}${packTarget ? ' is-clickable-pack' : ''}`}
+                          style={{
+                            '--fly-from-x': `${fromX}px`,
+                            animationDelay: `${idx * 130}ms`,
+                          } as CSSProperties}
+                        >
+                          {item.kind === 'coin' ? (
+                            <div className="v2-chest-coin-stage">
+                              <span className="v2-chest-coin-halo" aria-hidden="true" />
+                              <PirstaleCoinIcon size={94} className="v2-chest-p-coin" />
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              className="v2-chest-pack-stage"
+                              onClick={openThisPack}
+                              title={`Avaa ${item.label}`}
+                            >
+                              <span className="v2-chest-pack-orbit" aria-hidden="true" />
+                              <span className="v2-chest-pack-glow" aria-hidden="true" />
+                              <img src={packArt(item.kind)} alt={item.label} className="v2-chest-pack-img" />
+                            </button>
+                          )}
+                          <strong>{item.label}</strong>
+                          {packTarget && (
+                            <button
+                              type="button"
+                              className="v2-btn-gold v2-chest-item-open-btn"
+                              onClick={openThisPack}
+                            >
+                              Avaa
+                            </button>
+                          )}
+                        </div>
+                      )
+                    })}
                   </div>
                   <div className="v2-inspect-actions">
-                    {matchingOwnedPack && (
-                      <button
-                        type="button"
-                        className="v2-btn-gold"
-                        onClick={() => {
-                          setChestModal(null)
-                          setOpenPackTarget(matchingOwnedPack)
-                        }}
-                      >
-                        🃏 Avaa {matchingOwnedPack.name} heti
-                      </button>
-                    )}
                     <button type="button" className="v2-btn-obsidian" onClick={() => setChestModal(null)}>
                       Sulje
                     </button>

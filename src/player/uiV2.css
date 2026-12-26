@@ -4592,7 +4592,7 @@
   font-weight: 700;
 }
 
-/* 3D Treasure Chest Drop & Open Modal */
+/* 3D Treasure Chest Sky-Drop, Rock Impact, Upward Light Pillar & Boxless Floating Loot */
 .v2-chest-modal-backdrop {
   position: fixed;
   inset: 0;
@@ -4600,27 +4600,57 @@
   display: grid;
   place-items: center;
   padding: 20px;
-  background: radial-gradient(circle at 50% 45%, rgba(44, 24, 62, 0.78), rgba(7, 5, 13, 0.88));
-  backdrop-filter: blur(8px);
+  background: radial-gradient(circle at 50% 42%, rgba(28, 16, 46, 0.56), rgba(5, 3, 12, 0.78));
+  backdrop-filter: blur(5px);
   pointer-events: auto;
+  overflow: hidden;
+}
+
+.v2-chest-modal-backdrop.is-impact {
+  animation: v2ChestScreenRumble 420ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
 }
 
 .v2-chest-modal-shell {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 14px;
-  width: min(600px, 94vw);
+  gap: 8px;
+  width: min(820px, 96vw);
   text-align: center;
 }
 
 .v2-chest-drop-stage {
   position: relative;
-  width: min(360px, 82vw);
-  height: min(310px, 44vh);
+  width: min(470px, 90vw);
+  height: min(370px, 44vh);
   display: grid;
   place-items: center;
-  animation: v2ChestDropIn 660ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  overflow: visible;
+}
+
+.v2-chest-3d-body {
+  position: relative;
+  z-index: 4;
+  width: 100%;
+  height: 100%;
+  will-change: transform, opacity;
+}
+
+.v2-chest-3d-body.is-loading {
+  opacity: 0;
+  transform: translateY(-95vh) scale(0.74);
+}
+
+.v2-chest-3d-body.is-dropping {
+  animation: v2ChestSkySlam 500ms cubic-bezier(0.55, 0.04, 0.92, 0.34) forwards;
+}
+
+.v2-chest-3d-body.is-impact {
+  animation: v2ChestGroundSquash 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.v2-chest-3d-body.is-open {
+  transform: translateY(0) scale(1);
 }
 
 .v2-chest-drop-stage .pd-chest-wrap {
@@ -4637,144 +4667,386 @@
   display: block;
 }
 
-.v2-chest-drop-stage .pd-prize-fly {
+/* Dramatic upward golden light pillar shooting straight UP out of the open chest */
+.v2-chest-light-pillar {
   position: absolute;
-  z-index: 6;
-  top: 42%;
+  bottom: 34%;
   left: 50%;
-  width: 36%;
-  transform: translate(-50%, -50%);
+  width: min(320px, 72vw);
+  height: min(56vh, 520px);
+  transform: translateX(-50%);
+  transform-origin: bottom center;
+  z-index: 2;
   pointer-events: none;
-  animation: v2ChestPrizeRise 780ms cubic-bezier(0.18, 0.94, 0.32, 1.1) both;
-  filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.85)) drop-shadow(0 0 22px rgba(255, 214, 112, 0.65));
+  background:
+    linear-gradient(0deg, rgba(255, 240, 174, 0.85) 0%, rgba(255, 206, 92, 0.42) 32%, rgba(255, 184, 72, 0.14) 68%, transparent 100%),
+    conic-gradient(from 180deg at 50% 100%, transparent 0deg, rgba(255, 244, 188, 0.38) 12deg, transparent 22deg, rgba(255, 224, 134, 0.28) 36deg, transparent 48deg, rgba(255, 244, 188, 0.35) 60deg, transparent 74deg);
+  clip-path: polygon(32% 100%, 68% 100%, 100% 0%, 0% 0%);
+  filter: blur(8px);
+  mix-blend-mode: screen;
+  animation: v2ChestBeamBurst 650ms cubic-bezier(0.16, 1, 0.3, 1) forwards, v2ChestBeamPulse 2.4s ease-in-out 650ms infinite;
 }
 
-.v2-chest-drop-stage .pd-prize-fly img {
-  display: block;
-  width: 100%;
-  aspect-ratio: 532 / 780;
-  object-fit: contain;
-  border-radius: 8px;
+/* Rising golden stardust motes floating up out of the open chest */
+.v2-chest-stardust {
+  position: absolute;
+  inset: -40% 0 22% 0;
+  z-index: 6;
+  pointer-events: none;
+  overflow: visible;
 }
 
-.v2-chest-loading {
-  font-size: 72px;
-  filter: drop-shadow(0 10px 24px rgba(0, 0, 0, 0.8));
+.v2-chest-stardust-mote {
+  position: absolute;
+  bottom: 14%;
+  border-radius: 50%;
+  background: radial-gradient(circle, #ffffff 0%, #ffe694 55%, rgba(255, 198, 72, 0) 100%);
+  box-shadow: 0 0 10px rgba(255, 228, 128, 0.95), 0 0 20px rgba(255, 188, 64, 0.65);
+  opacity: 0;
+  animation-name: v2ChestStardustRise;
+  animation-timing-function: ease-out;
+  animation-iteration-count: infinite;
 }
 
+/* Ground slam double shockwave, dust cloud & flying rock debris */
 .v2-chest-impact-ring {
   position: absolute;
-  bottom: 22px;
+  bottom: 34px;
   left: 50%;
-  width: 240px;
-  height: 54px;
-  transform: translateX(-50%) scale(0.3);
+  width: 310px;
+  height: 70px;
+  transform: translateX(-50%) scale(0.22);
   border-radius: 50%;
-  border: 3px solid rgba(255, 222, 128, 0.9);
-  box-shadow: 0 0 36px rgba(255, 198, 72, 0.85), inset 0 0 20px rgba(255, 232, 148, 0.5);
+  border: 3.5px solid rgba(255, 224, 132, 0.95);
+  box-shadow: 0 0 42px rgba(255, 196, 72, 0.9), inset 0 0 24px rgba(255, 236, 160, 0.55);
   pointer-events: none;
+  z-index: 3;
   opacity: 0;
-  animation: v2ChestImpactWave 720ms ease-out 360ms forwards;
+  animation: v2ChestImpactWave 680ms ease-out forwards;
 }
 
+.v2-chest-impact-ring.is-second {
+  border-color: rgba(255, 245, 200, 0.68);
+  animation-delay: 110ms;
+  animation-duration: 780ms;
+}
+
+.v2-chest-dust-cloud {
+  position: absolute;
+  bottom: 24px;
+  left: 50%;
+  width: 340px;
+  height: 82px;
+  transform: translateX(-50%) scale(0.35);
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 60%, rgba(210, 182, 148, 0.55), rgba(132, 108, 86, 0.28) 54%, transparent 78%);
+  filter: blur(10px);
+  pointer-events: none;
+  z-index: 2;
+  opacity: 0;
+  animation: v2ChestDustBurst 760ms ease-out forwards;
+}
+
+.v2-chest-rocks {
+  position: absolute;
+  bottom: 52px;
+  left: 50%;
+  width: 0;
+  height: 0;
+  z-index: 7;
+  pointer-events: none;
+}
+
+.v2-chest-rock {
+  position: absolute;
+  top: 0;
+  left: 0;
+  background: linear-gradient(145deg, #c6b6a2 0%, #7d6d60 48%, #3c3230 100%);
+  clip-path: polygon(16% 4%, 78% 0%, 100% 38%, 84% 96%, 24% 100%, 0% 56%);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.78), inset 1px 1px 0 rgba(255, 238, 204, 0.35);
+  opacity: 0;
+  animation: v2ChestRockFly 740ms cubic-bezier(0.18, 0.76, 0.36, 1) forwards;
+}
+
+/* Completely boxless floating loot area — items launch straight out of the chest toward the player! */
 .v2-chest-loot-reveal {
+  position: relative;
+  z-index: 9;
   width: 100%;
-  padding: 16px 20px 18px;
-  border-radius: 18px;
-  border: 1px solid rgba(242, 200, 110, 0.5);
-  background: linear-gradient(180deg, rgba(28, 19, 44, 0.95), rgba(14, 9, 24, 0.98));
-  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.8), 0 0 32px rgba(244, 196, 88, 0.22);
+  padding: 4px 12px 10px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 14px;
-  animation: v2ReportModalIn 320ms cubic-bezier(0.18, 0.9, 0.25, 1) both;
+  gap: 16px;
 }
 
 .v2-chest-loot-reveal h3 {
   margin: 0;
-  font: 700 22px/1.15 Georgia, serif;
-  color: #ffe6a2;
-  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85);
+  font: 700 26px/1.15 Georgia, serif;
+  color: #ffebb0;
+  text-shadow: 0 3px 16px rgba(0, 0, 0, 0.95), 0 0 24px rgba(255, 200, 82, 0.55);
+  animation: v2ReportModalIn 320ms ease-out both;
 }
 
 .v2-chest-loot-cards {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 12px;
+  align-items: flex-end;
+  gap: clamp(20px, 4vw, 44px);
   width: 100%;
+  padding: 8px 0 4px;
 }
 
 .v2-chest-loot-item {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-width: 132px;
-  padding: 12px 14px;
-  border-radius: 14px;
-  border: 1px solid rgba(244, 202, 114, 0.42);
-  background: linear-gradient(180deg, rgba(46, 32, 68, 0.82), rgba(20, 14, 34, 0.92));
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.55);
+  justify-content: flex-end;
+  gap: 10px;
+  min-width: 150px;
+  padding: 6px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  opacity: 0;
+  animation: v2ChestLootFlyOut 720ms cubic-bezier(0.16, 0.92, 0.28, 1.08) both;
 }
 
 .v2-chest-loot-item strong {
-  font-size: 13px;
-  color: #fff2ce;
+  font: 800 15px/1.2 system-ui, sans-serif;
+  color: #fff4d2;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.96), 0 0 14px rgba(255, 198, 86, 0.45);
+}
+
+/* Glowing Pirstale P-coin reward */
+.v2-chest-coin-stage {
+  position: relative;
+  width: 126px;
+  height: 126px;
+  display: grid;
+  place-items: center;
+}
+
+.v2-chest-coin-halo {
+  position: absolute;
+  inset: -14px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 224, 114, 0.72) 0%, rgba(246, 174, 46, 0.34) 44%, transparent 74%);
+  filter: blur(8px);
+  animation: v2ChestGoldHaloPulse 2.1s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.v2-chest-p-coin {
+  position: relative;
+  z-index: 2;
+  filter: drop-shadow(0 12px 22px rgba(0, 0, 0, 0.85)) drop-shadow(0 0 22px rgba(255, 212, 92, 0.75));
+  animation: v2ChestFloatGentle 2.8s ease-in-out infinite;
+}
+
+/* Clickable pack reward with rotating glowing energy aura behind it */
+.v2-chest-pack-stage {
+  position: relative;
+  width: 132px;
+  height: 162px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.v2-chest-pack-stage:hover {
+  transform: translateY(-7px) scale(1.06);
+}
+
+.v2-chest-pack-orbit {
+  position: absolute;
+  inset: -6px -14px;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    rgba(255, 226, 128, 0.9) 48deg,
+    rgba(136, 246, 226, 0.75) 95deg,
+    transparent 150deg,
+    transparent 190deg,
+    rgba(218, 148, 255, 0.85) 240deg,
+    rgba(255, 216, 118, 0.9) 295deg,
+    transparent 345deg
+  );
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 2px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 2px));
+  filter: drop-shadow(0 0 12px rgba(255, 212, 108, 0.85));
+  animation: v2ChestPackOrbitSpin 3.6s linear infinite;
+  pointer-events: none;
+}
+
+.v2-chest-pack-glow {
+  position: absolute;
+  inset: 4px -6px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 216, 118, 0.42) 0%, rgba(168, 118, 255, 0.24) 48%, transparent 74%);
+  filter: blur(12px);
+  animation: v2ChestGoldHaloPulse 2.4s ease-in-out infinite;
+  pointer-events: none;
 }
 
 .v2-chest-pack-img {
-  width: 78px;
+  position: relative;
+  z-index: 2;
+  width: 106px;
   height: auto;
   aspect-ratio: 532 / 780;
   object-fit: contain;
-  border-radius: 6px;
-  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.78));
+  border-radius: 7px;
+  filter: drop-shadow(0 14px 24px rgba(0, 0, 0, 0.88)) drop-shadow(0 0 18px rgba(255, 214, 114, 0.42));
+  animation: v2ChestFloatGentle 3.1s ease-in-out infinite;
 }
 
-.v2-chest-coin-medallion {
-  display: inline-grid;
-  place-items: center;
-  width: 72px;
-  height: 72px;
-  border-radius: 50%;
-  font-size: 38px;
-  background: radial-gradient(circle at 35% 30%, #fff0a8, #d8962a 65%, #7a4b0a);
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.65), 0 0 22px rgba(255, 206, 86, 0.5);
+.v2-chest-item-open-btn {
+  min-width: 112px;
+  padding: 7px 20px !important;
+  font-size: 13.5px !important;
+  font-weight: 800 !important;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.65), 0 0 18px rgba(246, 198, 92, 0.42);
 }
 
-@keyframes v2ChestDropIn {
+@keyframes v2ChestSkySlam {
   0% {
-    transform: translateY(-62vh) scale(0.76) rotate(-6deg);
-    opacity: 0;
+    transform: translateY(-90vh) scale(0.76) rotate(-7deg);
+    opacity: 0.4;
   }
-  52% {
-    transform: translateY(14px) scale(1.06, 0.92) rotate(1.5deg);
-    opacity: 1;
-  }
-  72% {
-    transform: translateY(-16px) scale(0.97, 1.04) rotate(-1deg);
-    opacity: 1;
-  }
-  88% {
-    transform: translateY(4px) scale(1.02, 0.98) rotate(0deg);
+  20% {
     opacity: 1;
   }
   100% {
-    transform: translateY(0) scale(1) rotate(0deg);
+    transform: translateY(14px) scale(1.1, 0.88) rotate(0deg);
     opacity: 1;
   }
 }
 
-@keyframes v2ChestImpactWave {
-  0% { transform: translateX(-50%) scale(0.32); opacity: 0.95; }
-  100% { transform: translateX(-50%) scale(1.55); opacity: 0; }
+@keyframes v2ChestGroundSquash {
+  0% {
+    transform: translateY(14px) scale(1.12, 0.84);
+  }
+  26% {
+    transform: translateY(-16px) scale(0.95, 1.08) rotate(-2deg);
+  }
+  48% {
+    transform: translateY(6px) scale(1.05, 0.94) rotate(1.5deg);
+  }
+  70% {
+    transform: translateY(-4px) scale(0.99, 1.02) rotate(-1deg);
+  }
+  100% {
+    transform: translateY(0) scale(1) rotate(0deg);
+  }
 }
 
-@keyframes v2ChestPrizeRise {
-  0% { transform: translate(-50%, 10%) scale(0.35); opacity: 0; }
-  58% { transform: translate(-50%, -62%) scale(1.08); opacity: 1; }
-  100% { transform: translate(-50%, -52%) scale(1); opacity: 1; }
+@keyframes v2ChestScreenRumble {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  12% { transform: translate3d(-10px, 8px, 0); }
+  25% { transform: translate3d(9px, -7px, 0); }
+  38% { transform: translate3d(-7px, 6px, 0); }
+  52% { transform: translate3d(6px, -4px, 0); }
+  68% { transform: translate3d(-4px, 3px, 0); }
+  84% { transform: translate3d(2px, -2px, 0); }
+}
+
+@keyframes v2ChestRockFly {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.45) rotate(0deg);
+    opacity: 1;
+  }
+  48% {
+    transform: translate3d(calc(var(--rk-dx) * 0.65), var(--rk-dy), 0) scale(1.05) rotate(calc(var(--rk-rot) * 0.6));
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(var(--rk-dx), 68px, 0) scale(0.65) rotate(var(--rk-rot));
+    opacity: 0;
+  }
+}
+
+@keyframes v2ChestDustBurst {
+  0% { transform: translateX(-50%) scale(0.32); opacity: 0.92; }
+  45% { transform: translateX(-50%) scale(1.18); opacity: 0.65; }
+  100% { transform: translateX(-50%) scale(1.75); opacity: 0; }
+}
+
+@keyframes v2ChestImpactWave {
+  0% { transform: translateX(-50%) scale(0.24); opacity: 0.98; }
+  100% { transform: translateX(-50%) scale(1.72); opacity: 0; }
+}
+
+@keyframes v2ChestBeamBurst {
+  0% { transform: translateX(-50%) scaleY(0.08) scaleX(0.5); opacity: 0; }
+  60% { transform: translateX(-50%) scaleY(1.08) scaleX(1.05); opacity: 1; }
+  100% { transform: translateX(-50%) scaleY(1) scaleX(1); opacity: 0.9; }
+}
+
+@keyframes v2ChestBeamPulse {
+  0%, 100% { opacity: 0.82; filter: blur(8px); }
+  50% { opacity: 1; filter: blur(11px); }
+}
+
+@keyframes v2ChestStardustRise {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.4);
+    opacity: 0;
+  }
+  18% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate3d(var(--sd-drift, 14px), -280px, 0) scale(1.25);
+    opacity: 0;
+  }
+}
+
+@keyframes v2ChestLootFlyOut {
+  0% {
+    transform: translate3d(var(--fly-from-x, 0px), -190px, 0) scale(0.16);
+    opacity: 0;
+  }
+  42% {
+    transform: translate3d(calc(var(--fly-from-x, 0px) * 0.25), -230px, 0) scale(0.88);
+    opacity: 1;
+  }
+  78% {
+    transform: translate3d(0, 8px, 0) scale(1.06);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes v2ChestPackOrbitSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes v2ChestGoldHaloPulse {
+  0%, 100% { transform: scale(0.95); opacity: 0.78; }
+  50% { transform: scale(1.1); opacity: 1; }
+}
+
+@keyframes v2ChestFloatGentle {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-6px); }
 }

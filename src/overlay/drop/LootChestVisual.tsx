@@ -318,14 +318,14 @@ function GaussianRisingCoin({ open }: { open: boolean }) {
 }
 
 /** Upward light shimmer seated INSIDE the open chest cavity so the chest's front rim naturally occludes its base. */
-function ChestInteriorBeam({ lidRef }: { lidRef: { current: number } }) {
+function ChestInteriorBeam({ lidRef, dramatic = false }: { lidRef: { current: number }; dramatic?: boolean }) {
   const material = useMemo(() => new ShaderMaterial({
     transparent: true,
     depthTest: true,
     depthWrite: false,
     side: DoubleSide,
     blending: AdditiveBlending,
-    uniforms: { uStrength: { value: 0 }, uTime: { value: 0 } },
+    uniforms: { uStrength: { value: 0 }, uTime: { value: 0 }, uBoost: { value: dramatic ? 1.85 : 1.0 } },
     vertexShader: `
       varying vec2 vUv;
       void main() {
@@ -336,17 +336,18 @@ function ChestInteriorBeam({ lidRef }: { lidRef: { current: number } }) {
     fragmentShader: `
       uniform float uStrength;
       uniform float uTime;
+      uniform float uBoost;
       varying vec2 vUv;
       void main() {
-        float vertical = pow(1.0 - vUv.y, 1.45) * smoothstep(0.0, 0.16, vUv.y);
-        float rays = 0.72 + 0.28 * sin(vUv.x * 37.699 + uTime * 1.4);
-        float alpha = vertical * rays * uStrength * 0.42;
+        float vertical = pow(1.0 - vUv.y, 1.25) * smoothstep(0.0, 0.14, vUv.y);
+        float rays = 0.68 + 0.32 * sin(vUv.x * 37.699 + uTime * 2.1);
+        float alpha = clamp(vertical * rays * uStrength * 0.46 * uBoost, 0.0, 0.92);
         if (alpha < 0.004) discard;
-        vec3 col = mix(vec3(1.0, 0.86, 0.42), vec3(1.0, 0.96, 0.78), 1.0 - vUv.y);
+        vec3 col = mix(vec3(1.0, 0.84, 0.38), vec3(1.0, 0.98, 0.84), 1.0 - vUv.y);
         gl_FragColor = vec4(col, alpha);
       }
     `,
-  }), [])
+  }), [dramatic])
 
   useEffect(() => () => material.dispose(), [material])
 
@@ -357,8 +358,8 @@ function ChestInteriorBeam({ lidRef }: { lidRef: { current: number } }) {
   })
 
   return (
-    <mesh position={[0, 0.48, -0.02]} material={material} renderOrder={6}>
-      <cylinderGeometry args={[0.34, 0.17, 0.68, 20, 1, true]} />
+    <mesh position={[0, dramatic ? 0.86 : 0.48, -0.02]} material={material} renderOrder={6}>
+      <cylinderGeometry args={dramatic ? [0.64, 0.24, 1.48, 24, 1, true] : [0.34, 0.17, 0.68, 20, 1, true]} />
     </mesh>
   )
 }
@@ -369,16 +370,19 @@ function AnimatedBossChest({
   activeDice,
   packOnly = false,
   idleDice = false,
+  chestScale = 0.66,
+  dramaticBeam = false,
 }: {
   open: boolean
   showCoin: boolean
   activeDice: ActiveDiceVisual
   packOnly?: boolean
   idleDice?: boolean
+  chestScale?: number
+  dramaticBeam?: boolean
 }) {
   const group = useRef<Group>(null)
   const lid = useRef(0)
-  const chestScale = 0.66
   const chestOpen = open && !activeDice
   useFrame(({ clock }, delta) => {
     const dt = Math.min(delta, 0.05)
@@ -387,7 +391,7 @@ function AnimatedBossChest({
     if (group.current) {
       const t = clock.getElapsedTime()
       const tremble = activeDice ? Math.sin(t * 28) * 0.025 : 0
-      group.current.rotation.y = Math.sin(t * 0.9) * 0.20 - 0.14 + tremble
+      group.current.rotation.y = Math.sin(t * 0.9) * 0.18 - 0.12 + tremble
       group.current.position.y = (chestOpen ? -0.46 : -0.36) + Math.sin(t * 2.2) * (chestOpen ? 0.01 : 0.018)
     }
   })
@@ -400,7 +404,7 @@ function AnimatedBossChest({
             scale={chestScale}
             lidAngle={() => lid.current}
           />
-          <ChestInteriorBeam lidRef={lid} />
+          <ChestInteriorBeam lidRef={lid} dramatic={dramaticBeam} />
         </group>
       )}
       {!packOnly && showCoin && <GaussianRisingCoin open={chestOpen} />}
@@ -416,6 +420,10 @@ export function LootChestVisual({
   packOnly = false,
   packKind,
   idleDice = false,
+  hideInteriorReward = false,
+  chestScale = 0.66,
+  dramaticBeam = false,
+  onReady,
 }: {
   open: boolean
   reward?: DropRewardVisual
@@ -423,13 +431,19 @@ export function LootChestVisual({
   packOnly?: boolean
   packKind?: 'usvavala' | 'weapons' | 'equipment'
   idleDice?: boolean
+  hideInteriorReward?: boolean
+  chestScale?: number
+  dramaticBeam?: boolean
+  onReady?: () => void
 }) {
-  const showCoin = Boolean(!packOnly && open && !activeDice && reward?.kind === 'coin')
-  const resolvedPackId = packKind
-    ?? (reward?.kind === 'weapons' || reward?.kind === 'equipment' || reward?.kind === 'usvavala'
-      ? reward.kind
-      : (!reward ? 'usvavala' : null))
-  const showPack = Boolean(resolvedPackId && (packOnly || (open && !activeDice)))
+  const showCoin = Boolean(!hideInteriorReward && !packOnly && open && !activeDice && reward?.kind === 'coin')
+  const resolvedPackId = hideInteriorReward
+    ? null
+    : packKind
+      ?? (reward?.kind === 'weapons' || reward?.kind === 'equipment' || reward?.kind === 'usvavala'
+        ? reward.kind
+        : (!reward ? 'usvavala' : null))
+  const showPack = Boolean(!hideInteriorReward && resolvedPackId && (packOnly || (open && !activeDice)))
 
   const dieReadout = (() => {
     if (!activeDice) return null
@@ -465,12 +479,23 @@ export function LootChestVisual({
           resize={{ offsetSize: true }}
           camera={{ position: [0, 0.64, 3.3], fov: 33, near: 0.1, far: 15 }}
           gl={{ alpha: true, antialias: true, powerPreference: 'high-performance' }}
-          onCreated={({ gl }) => { gl.setClearColor(0x000000, 0) }}
+          onCreated={({ gl }) => {
+            gl.setClearColor(0x000000, 0)
+            onReady?.()
+          }}
         >
           <ambientLight intensity={1.7} color="#fff7e6" />
           <directionalLight position={[1.5, 3, 2.5]} intensity={2.4} color="#ffe9b8" />
           <Suspense fallback={null}>
-            <AnimatedBossChest open={open} showCoin={showCoin} activeDice={activeDice} packOnly={packOnly} idleDice={idleDice} />
+            <AnimatedBossChest
+              open={open}
+              showCoin={showCoin}
+              activeDice={activeDice}
+              packOnly={packOnly}
+              idleDice={idleDice}
+              chestScale={chestScale}
+              dramaticBeam={dramaticBeam}
+            />
           </Suspense>
         </Canvas>
       </ChestErrorBoundary>

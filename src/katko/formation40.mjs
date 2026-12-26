@@ -4,7 +4,7 @@ import {armyLimit,fieldSize,trained,waiting} from './recruit.mjs';
 import {reserve42} from './roster42.mjs';
 import {plan43} from './muster43.mjs';
 import {gold,mint} from './ink35.mjs';
-import {deckPlan41,deckHeight41,slotHit43} from './deck41.mjs';
+import {deckPlan41,deckHeight41,slotHit43,fan42} from './deck41.mjs';
 import {table41,hand41} from './table41.mjs';
 import {over,bind} from './table42.mjs';
 export const formationHeight40 = deckHeight41;
@@ -95,6 +95,7 @@ function slot(s,u,table,list,from,i,r,unit){
 }
 export function formation40(s,u){
   const {W,H,c}=u,v=deckPlan41(W,H,!!s.fold40);
+  if(s.m||s.fold40||s.reduce||performance.now()-s.swapStart44>=460)s.swapStart44=null;
   s.hover37=null;s.cardLifts41=[];s.lifting41=false;s.raisedHit41=null;
   if(s.fold40||s.m||s.drag40)s.overCard41=null;
   if(s.drawerWasOpen43&&!s.reserveOpen43)s.exchange40=null;
@@ -125,9 +126,20 @@ export function formation40(s,u){
   const dest=!s.drag40&&over(s,v.reserve)?null:target(v,s.reserveOpen43,x,y);
   const plan=proposal(s,data,dest);
   hand41(s,u,v,table);
+  if(s.swapStart44!=null){
+    s.raisedHit41=s.overCard41=null;
+    u.hit(0,v.y-55,W,v.h+55,'',()=>{});
+    s.lifting41=true;
+  }
   if(dest&&plan){
     const r=dest.to<0?(inside(x,y,v.reserve)?v.reserve:v.reserveArea):v.rows[dest.to].slots[dest.index];
+    if(dest.to>=0){
+      const a=fan42(v,dest.to,dest.index,0);
+      c.save();c.translate(a.x+a.w/2,a.y+a.h/2);c.rotate(a.angle);
+      c.strokeStyle=plan.error?'#ff8b67':mint;c.lineWidth=3;c.strokeRect(-a.w/2,-a.h/2,a.w,a.h);c.restore();
+    }else{
     c.strokeStyle=plan.error?'#ff8b67':mint;c.lineWidth=2;c.strokeRect(r.x+1,r.y+1,r.w-2,r.h-2);
+    }
   }
   if(s.drag40)ghost(s,u,plan);
   else if(!s.m){

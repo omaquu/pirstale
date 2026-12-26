@@ -35,12 +35,14 @@ test('Albumi on käytettävissä; koko valtakunnan joukot ja koulutus lasketaan 
   const { db, id, own } = setup(t)
   own(0, 5)
   own(27)
-  const game = { terms42: { ends: now + 1 }, ready: [2], army: [0], troops42: { 0: 1 }, drills: [{ type: 0, n: 2 }] }
+  const game = { terms42: { number: 1, ends: now + 1 }, ready: [2], army: [0], troops42: { 0: 1 }, drills: [{ type: 0, n: 2 }] }
   db.prepare('INSERT INTO katko42_seasons VALUES(?,?,1,?)').run(id, 1, JSON.stringify(game))
   const counts = freeUnits43(db, id, now)
   assert.equal(counts.length, 30)
   assert.equal(counts[0], 1)
   assert.equal(counts[27], 1)
+  assert.equal(freeUnits43(db, id, now + 1)[0], 1)
+  db.exec('UPDATE katko43_season SET number=2')
   assert.equal(freeUnits43(db, id, now + 1)[0], 5)
   assert.ok(freeUnits43(db, randomUUID(), now).every(n => n === 0))
 })

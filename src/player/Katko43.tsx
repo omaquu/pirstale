@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { isBrowserLocalTable, tableUrl, workshopFetch } from '../cards/practice'
 import { KatkoPackOpening, type KatkoPackKind } from '../viewer/PackKatko43'
+import { takeKatko43 } from './sendKatko43'
 import { playerSession } from './account'
 
 const commands = new Set(['sync', 'turn', 'assign', 'enlist'])
@@ -60,6 +61,7 @@ export default function Katko43({ children }: { children: ReactNode }) {
           setReveal({kind:body.args.a === 'Soldier' ? 'Soldier' : 'Beast',picks:state.reply.picks})
           delete state.reply
         }
+        if(body.op==='sync') state.vault43=takeKatko43(owner)
         reply({state})
         if (body.op !== 'sync') window.dispatchEvent(new Event('pirstale:inventory'))
       } catch { reply({error:'Kätkö ei vastannut. Päivitä pelitilanne.'}) }

@@ -5,9 +5,9 @@ import {check,pay} from './idle.mjs';
 import {remaining} from './depot.mjs';
 export const HOUR=3600000, DAY=24*HOUR, terms=rules;
 export const packKey42=kind=>kind==='Beast'?'packs':'soldierPacks';
-export function startTerms42(g,now,number=1,ends=now+rules.days*DAY){
+export function startTerms42(g,now,number=1){
  g.soldierPacks=g.demoOffset!=null?3:1;
- g.terms42={number,ends,started:now,charged:now,fraction:0,unpaid:0,paid:0,chest:now+rules.chestHours*HOUR,shop:0,forge:0,dropSeed:(g.packSeed^0xd83fab1)>>>0};
+ g.terms42={number,ends:null,started:now,charged:now,fraction:0,unpaid:0,paid:0,chest:now+rules.chestHours*HOUR,shop:0,forge:0,dropSeed:(g.packSeed^0xd83fab1)>>>0};
 }
 // Integrate castle-time, not a balance sampled once on login. A lost castle
 // stops accruing immediately. Unpaid upkeep is settled from future copper only.

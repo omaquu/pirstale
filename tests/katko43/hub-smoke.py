@@ -27,6 +27,7 @@ with tempfile.TemporaryDirectory() as tmp:
     static=Static(('127.0.0.1',19044),functools.partial(Quiet,directory='dist'));threading.Thread(target=static.serve_forever,daemon=True).start()
     try:
         assert b'127.0.0.1:19043' in server.stdout.readline()
+        threading.Thread(target=lambda: server.stdout.read(),daemon=True).start()
         assert json.load(urlopen(api+'/api/katko43/status'))['enabled']
         def post(query,**args):
             req=Request(api+'/api/workshop/table?'+query,json.dumps(args).encode(),{'Authorization':'Player '+data['token'],'Content-Type':'application/json'})
@@ -73,10 +74,27 @@ with tempfile.TemporaryDirectory() as tmp:
                 click('Retkikartta');frame.wait_for_function('!!read35().stats',timeout=12000);q.wait_for_timeout(1800);q.screenshot(path=str(shots/'hub43-map.jpg'));print('Castle timer, reward & map: PASS');click('Kaupunki');click('Kasarmi');click('Pakkakammio');click('Avaa Soldier');q.locator('dialog.pack-dialog[open]').wait_for(timeout=7500);q.wait_for_timeout(1800);q.screenshot(path=str(shots/'hub43-open.jpg'));print('Main pack animation: PASS')
                 q.reload(wait_until='domcontentloaded');frame=enter();assert frame.evaluate('read35().g.chronicle.next===1 && read35().g.construction[0].to===2');q.keyboard.press('Escape');q.wait_for_timeout(250);q.mouse.click(*next(a[1:] for a in frame.evaluate('read35().areas') if a[0]=='‹ Taistelu'));q.wait_for_function("location.hash==='#battle' && !document.querySelector('iframe[title]')");print('Reload & return: PASS')
                 q.evaluate("location.hash='inventory'");q.get_by_text('Joukot · Bossiraidi',exact=True).first.click(timeout=12000);q.locator('.unit-roster43 section button').first.click(timeout=5000);q.screenshot(path=str(shots/'hub43-vault.jpg'));print('Unit roster: PASS')
+                chosen=q.locator('.unit-roster43 section button').first.inner_text().split(' · ')[0].strip()
+                q.locator('.unit-roster43 footer').get_by_text('Lähetä Kätköön').click();frame=enter()
+                assert frame.evaluate('read35().menu?.tab')=='train41' and any(chosen in a for a in labels()), (chosen,labels())
+                q.screenshot(path=str(shots/'vault43-book.jpg'));click('×');q.wait_for_timeout(300)
+                original=frame.evaluate('read35().seats42[0]');click('Vaihda sankareita');q.wait_for_timeout(500)
+                swapped=frame.evaluate('read35().seats42[0]');assert original['guard']==swapped['scout'] and original['scout']==swapped['guard']
+                q.mouse.click(*next(a[1:] for a in frame.evaluate('read35().areas') if a[0]=='‹ Taistelu'));q.wait_for_function("location.hash==='#battle'")
+                q.evaluate("location.hash='inventory'");q.get_by_text('Joukot · Bossiraidi',exact=True).first.wait_for(timeout=12000)
+                q.get_by_role('tab',name=re.compile('Hahmokortit')).first.click(timeout=5500)
+                q.locator('.v2-vault-all-face').first.click(timeout=6500)
+                q.get_by_text('Lähetä Kätköön',exact=True).filter(visible=True).first.click(timeout=5000);frame=enter()
+                assert frame.evaluate('read35().menu?.tab')=='vaultHero43',labels()
+                assert frame.evaluate('read35().seats42[0]')==swapped
+                click('Linna · ');click('Aseta puolustajaksi');assert frame.evaluate('read35().seats42[0].guard')!=swapped['guard']
+                print('Vault → exact unit, direct swap, Hero → assignment PASS')
+                q.mouse.click(*next(a[1:] for a in frame.evaluate('read35().areas') if a[0]=='‹ Taistelu'));q.wait_for_function("location.hash==='#battle'");q.evaluate("location.hash='inventory'")
+                q.get_by_text('Joukot · Bossiraidi',exact=True).first.click(timeout=12000);q.locator('.unit-roster43 section button').first.click(timeout=5000)
                 launch=Request(api+'/api/workshop/table?admin=1',json.dumps({'action':'open_raid','bossId':'kalma'}).encode(),{'X-Pirstale-Admin':admin,'Content-Type':'application/json'})
                 assert urlopen(launch).status==200
                 with q.expect_response(lambda r:'katko43=1' in r.url and r.request.method=='POST' and r.request.post_data_json.get('op')=='unitJoin',timeout=10000) as receipt:
-                    q.locator('.unit-roster43 footer button').click()
+                    q.locator('.unit-roster43 footer button').filter(has_text='Lähetä raidiin').click()
                 joined=receipt.value.json();assert receipt.value.ok,joined.get('error')
                 mine=next(s for s in joined['round']['slots'] if s['id']==joined['ownSlotId'])
                 assert 24<=mine['draft']['hero']['katkoUnit']<30
@@ -90,6 +108,6 @@ with tempfile.TemporaryDirectory() as tmp:
                 print('Wiki: Sinikello → Beast → Sinikello: PASS')
                 assert not errors and not issues,(errors,issues)
             finally:
-                print('Errors',errors[:4],issues[:6]);q.screenshot(path=str(shots/'hub43-last.jpg'));b.close()
+                print('Errors',errors[:4],issues[:6]);q.screenshot(path=str(shots/'hub43-last.jpg'));q.goto('about:blank');q.unroute_all(behavior='wait');b.close()
     finally:
         server.terminate();server.wait(timeout=15);static.shutdown();static.server_close()

@@ -202,7 +202,7 @@ export function lesson42(g, q, now = g.last) {
           'Liike kuluttaa LP:tä. Lepää eväällä tai valitse Lopeta vuoro. Myös viholliset liikkuvat vuoron vaihtuessa.',
           'Palaa Kaupunki-painikkeesta tai M-näppäimellä lunastamaan palkinto.',
         ],
-        `${g.ap} LP  ·  ${g.stock.food} evästä  ·  kausi kestää ${terms.days} päivää`,
+        `${g.ap} LP  ·  ${g.stock.food} evästä  ·  kauden vaihtaa pelin omistaja`,
       );
     case 'treasure':
       return lesson(

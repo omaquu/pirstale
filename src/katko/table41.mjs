@@ -68,6 +68,10 @@ function captains(s,u,v,list){
   const amount=groups[j].reduce((n,p)=>n+p.n,0);
   const count=groups[j].length+'/7 · '+amount+(header.w>=215?' yksikköä':'');
   const cx=center(header),cy=mid(header);
+  if(!phone){
+    const x=Math.min(header.x,r.x);
+    plate(c,{x:x+2,y:header.y,w:r.w+header.w-4,h:header.h-1},gradient(c,header.y,header.h,'#4e291c','#271318'),'#e8b36a',7);
+  }
   txt(roleName,cx-7,cy,f,color,'right',header.w*.35,true);
   txt('◆',cx,cy,f*.43,color,'center');
   txt(count,cx+8,cy,f*.75,light,'left',header.w*.47);
@@ -79,13 +83,18 @@ function captains(s,u,v,list){
     else if(name)s.open('hero',id);else s.open('heroes');
   };
   const title=name||'Valitse sankari · '+roleName;
-  const hit={...r,y:badge.y,h:r.h+badge.h};
+  const hit={...r,y:badge.y,h:r.y+r.h-badge.y};
   bind(u,hit,title,use);
   prints.push({r,id,hero:true,empty:!name,angle,hot:over(s,hit),key:'hero'+j+'-'+id,title,use,role:roleName,castle,hit:s.areas.at(-1)});
  }
  const swapHot=over(s,swap);
- bind(u,swap,'Vaihda sankareita',()=>{s.exchange40=null;s.reserveOpen43=false;s.open('heroes',castleId)});
- if(swapHot)s.tip=(castle?castle+' · ':'')+'Valitse sankarit';
+ bind(u,swap,'Vaihda sankareita',()=>{
+   if(s.busy||s.swapStart44!=null)return;
+   s.exchange40=s.overCard41=null;s.reserveOpen43=false;
+   if(!post||post.guard==null||post.scout==null)return s.open('heroes',castleId);
+   s.send('swap43',castleId,null,()=>{if(!s.reduce)s.swapStart44=performance.now()});
+ });
+ if(swapHot)s.tip=(castle?castle+' · ':'')+'Vaihda sankarit joukkoineen';
  plate(c,fold,over(s,fold)?'#59384c':'#211017ec',metal(c,fold.y,fold.h),7);
  txt(phone||short?'⌄ Kutista':'⌄  Kutista kortit',center(fold),mid(fold),Math.min(16,fold.h*.57),light,'center',fold.w-7);
  bind(u,fold,'Pienennä',()=>{s.fold40=true;s.exchange40=null;s.reserveOpen43=false});

@@ -1,12 +1,11 @@
 import { cards, runes } from './combat.mjs';
-import { art42 } from './soldier42-art.mjs';
+import { reserve42 } from './roster42.mjs';
 import { built } from './plant.mjs';
 import { duration, free, trained, waiting } from './recruit.mjs';
 import { remaining } from './depot.mjs';
-import { gold, light, mint, mute, image } from './ink35.mjs';
-import { bevel, frame, icon, rule } from './ornament36.mjs';
-import { townPlate40 } from './town35.mjs';
-import { clock42, command, now42, silk, walnut } from './fort42trim.mjs';
+import { gold, light, image } from './ink35.mjs';
+import { gradient, plate, metal } from './table42.mjs';
+import { clock42, command, now42, walnut } from './fort42trim.mjs';
 
 // Freeze order for the lifetime of the menu. Finishing an order cannot move
 // a new species underneath a player's next click or change their page.
@@ -15,162 +14,144 @@ function order(g) {
   return [...cards.keys()].sort((a, b) => rank(a) - rank(b) ||
     Number(cards[b].kind === 'Soldier') - Number(cards[a].kind === 'Soldier') || a - b);
 }
-function stage(s, u, i, x, y, w, h) {
-  const { c, rect } = u, scene = townPlate40(s.g.people), unit = image('u' + i) || image('fort42unit' + i);
-  c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip();
-  if (scene) {
-    const scale = Math.min(scene.width / w, scene.height / h) * .65;
-    c.drawImage(scene, (scene.width - w * scale) * ((i * 13 + 7) % 17) / 16,
-      (scene.height - h * scale) * .44, w * scale, h * scale, x, y, w, h);
+const roles=['Kaikki','Lähitaistelu','Kaukoisku','Parantajat'];
+// A healer with a ranged attack is searchable by either ability.
+export function matchesRole43(card,role){
+  if(!role)return true;
+  if(role===3)return card.ops.some(([op])=>op==='heal');
+  return card.target!=='ally' && (role===1 ? card.range<=1 : card.range>1);
+}
+function parchment(c,x,y,w,h,flip){
+  c.save();c.translate(x+(flip?w:0),y);if(flip)c.scale(-1,1);
+  for(let n=4;n>=0;n--){
+    const paper=c.createLinearGradient(0,0,w,0);
+    ['#946437','#eed09b','#f4e1b5','#e7c68e','#cb9f63','#734425'].forEach((v,i)=>paper.addColorStop([0,.045,.36,.83,.94,1][i],v));
+    c.beginPath();c.moveTo(0,7+n);c.quadraticCurveTo(w*.68,-10+n,w,11+n);c.lineTo(w,h-3+n);c.quadraticCurveTo(w*.7,h-21+n*2,0,h-8+n);c.closePath();
+    c.fillStyle=n?'#ba945f':paper;c.fill();c.strokeStyle='#72412d';c.lineWidth=1;c.stroke();
   }
-  const tint = c.createLinearGradient(x, y, x + w, y);
-  tint.addColorStop(0, '#130e1cd4'); tint.addColorStop(.63, '#24172a36'); tint.addColorStop(1, '#10091f78');
-  rect(x, y, w, h, tint);
-  const k = Math.min(w * .41, h * .61);
-  c.save(); c.translate(x + w * .245, y + h * .51); c.rotate(-.08);
-  rect(-k / 2 - 2, -k * .703 - 2, k + 4, k * 1.406 + 4, '#100819bf');
-  // A new soldier may have only a named plate, with no legacy numeric art.
-  // Place it behind the same 466 × 304 transparent window as the shared print.
-  const plate = !ART[i] && art42(i) && image(art42(i));
-  if (plate) c.drawImage(plate, -234 * k / 512, -245 * k / 512, 468 * k / 512, 306 * k / 512);
-  u.face(i, false, -k / 2, -k * .703, k, null);
+  c.clip();const grain=image('fort42walnut');
+  if(grain){c.globalAlpha=.12;c.globalCompositeOperation='multiply';c.drawImage(grain,0,0,w,h)}
   c.restore();
-  if (unit) {
-    const fit = Math.min(w * (cards[i].kind === 'Soldier' ? .74 : .585) / unit.width, h * .96 / unit.height);
-    const a = unit.width * fit, b = unit.height * fit, mid = x + w * .707, foot = y + h * .965;
-    c.save(); c.translate(mid, foot - b * .036); c.scale(w * .31, h * .062);
-    const shadow = c.createRadialGradient(0, 0, 0, 0, 0, 1);
-    shadow.addColorStop(0, '#090610eb'); shadow.addColorStop(1, '#09061000');
-    rect(-1, -1, 2, 2, shadow); c.restore();
-    c.imageSmoothingQuality = 'high';
-    c.drawImage(unit, mid - a / 2, foot - b, a, b);
-  }
-  c.restore(); bevel(c, x, y, w, h);
-  if (s.g.bag[i]) u.hit(x, y, w, h, 'Tiedot · ' + cards[i].name, () => s.open('card', i));
 }
-function panel(s, u, i, x, y, w, h, now) {
-  const { g, m } = s, { c, txt, rect } = u, card = cards[i], own = g.bag[i] || 0;
-  const open = free(g, i), ready = trained(g, i), queued = waiting(g, i), step = duration(i);
-  const qty = Math.max(1, Math.min(m.quantity42[i] || 1, open));
-  const unavailable = !built(g, 'castle') ? 'Usvalinna puuttuu' : g.battle ? 'Taistelu kesken' : '';
-  const small = w < 475, width = Math.round(w * (small ? .435 : .48));
-  const a = x + width, right = x + w - 12, col = right - a - 7;
-  const narrow = w < 284;
-  const controlH = Math.min(51, Math.max(44, h * .205)), bottom = y + h - controlH - 7;
-  const contentH = bottom - y - (narrow ? 36 : 10), titleH = Math.min(37, contentH * .25);
-  rect(x, y, w, h, '#130e19d6');
-  stage(s, u, i, x + 6, y + 6, width - 8, contentH);
-  silk(u, a, y + 6, w - width - 6, titleH, open ? 2 : 0);
-  txt(card.name, a + (w - width - 6) / 2, y + 6 + titleH / 2,
-    Math.min(small ? 17 : 21, titleH * .65), gold, 'center', col, true);
-  const row = (contentH - titleH) / 4, font = Math.min(small ? 12 : 15, row * .74);
-  // The battle model uses HP per soldier plus an optional shield per stack,
-  // not a separate invented armour rating. Do not multiply a rune by quantity.
-  const shield = runes[g.runes[i]]?.shield || 0;
-  const stats = [
-    ['sword', 'Hyökkäys', card.atk],
-    ['shield', 'Puolustus', `${card.hp} HP` + (shield ? ` + ${shield} kilpi` : '')],
-    ['time', 'Koulutus', remaining(step) + (small ? '' : ' / kpl')],
-    ['cards', small ? 'Omia' : 'Kortteja', `${own}   ·   Valmiina ${ready}`],
-  ];
-  stats.forEach(([symbol, name, value], j) => {
-    const b = y + 6 + titleH + row * j, mid = b + row / 2, d = Math.min(row - 2, small ? 15 : 19);
-    if (j % 2 === 0) rect(a, b, w - width - 6, row, '#ddd1c20d');
-    rect(a, b, w - width - 6, 1, '#c897543e');
-    icon(c, symbol, a + 8 + d / 2, mid, d);
-    const left = a + 12 + d, share = j === 3 ? .32 : .49;
-    txt(name, left, mid, font, '#e3d4c6', 'left', (right - left) * share - 2);
-    txt(value, right, mid, font, light, 'right', (right - left) * (1 - share) - 2);
-  });
-  const job = g.drills.find(d => d.type === i);
-  const uniqueFull = g.realm42 && card.tier === 'Unique' && own >= 2;
-  const cause = !own ? (g.realm42 ? 'Ei korttia · tarvitset kaksi' : 'Kortti puuttuu') :
-    g.realm42 && own === 1 ? 'Ainoa kortti on albumissa' : queued ? 'Ei vapaita kortteja' : 'Kaikki koulutettu';
-  const x0 = x + 7, full = w - 14;
-  if (open && !unavailable) {
-    const btn = Math.min(w < 345 ? 44 : 48, controlH), block = btn * 2 + Math.min(39, w * .09),
-      actionW = narrow ? full - block : Math.min(165, w * .315), room = full - block - actionW,
-      center = x0 + room / 2;
-    const timing = queued ? `Jonossa ${queued} · ${clock42(job.next - now)}` : `Erä: ${remaining(step * qty)}`;
-    if (narrow) txt(`Vapaana ${open}  ·  ${timing}`, x + w / 2, bottom - 14, 12, mint, 'center', full - 6);
-    else {
-      txt(`Vapaana ${open}`, center, bottom + controlH * .32, small ? 13 : 16, mint, 'center', room - 5, true);
-      txt(timing, center, bottom + controlH * .73, small ? 11 : 13, mute, 'center', room - 6);
-    }
-    const at = x0 + full - actionW - block;
-    for (const dir of [-1, 1]) {
-      const n = qty + dir;
-      command(s, u, at + (dir < 0 ? 0 : block - btn), bottom, btn, controlH,
-        (dir < 0 ? 'Vähennä · ' : 'Lisää · ') + card.name,
-        n > 0 && n <= open ? () => { m.quantity42[i] = n; } : null, { label: dir < 0 ? '−' : '+', size: 23 });
-    }
-    txt(qty, at + block / 2, bottom + controlH / 2, 17, gold, 'center', block - btn * 2 - 2);
-    command(s, u, x0 + full - actionW + 4, bottom, actionW - 4, controlH,
-      `Kouluta · ${card.name} × ${qty}`, () => {
-        if (!s.busy && s.m === m && free(s.g, i) >= qty)
-          s.send('recruit', i, qty, () => { m.quantity42[i] = 1; });
-      }, { label: 'Kouluta', active: true, symbol: small ? null : 'hero', size: small ? 14 : 17 });
-  } else {
-    const actionW = Math.min(165, w * .34), space = full - actionW - 6;
-    const msg = unavailable || (job ? `Jonossa ${queued} · ${clock42(job.next - now)}` : cause);
-    txt(msg, x0 + space / 2, bottom + controlH * .33, small ? 13 : 15, job ? gold : '#f1c4a4', 'center', space - 5, true);
-    txt(unavailable ? 'Koulutus ei ole käytössä' : `Vapaana 0   ·   ${uniqueFull ? 'Unique-raja täynnä' : job ? cause : 'Hanki lisää kortteja'}`,
-      x0 + space / 2, bottom + controlH * .74, small ? 11 : 13, mute, 'center', space - 4);
-    command(s, u, x0 + full - actionW, bottom, actionW, controlH, `Pakat · ${card.name}`,
-      () => s.open('packs42'), { label: 'Pakat', symbol: 'cards', size: small ? 14 : 16 });
+function folio(u,x,y,w,h,single){
+  const {c}=u;
+  plate(c,{x:x-6,y:y-6,w:w+12,h:h+12},'#45211b',metal(c,y,h),9);
+  walnut(u,x-3,y-3,w+6,h+6,'#38111d6c');
+  parchment(c,x,y,single?w:w/2,h,false);
+  if(!single)parchment(c,x+w/2,y,w/2,h,true);
+  if(single)return;
+  for(const a of [.13,.21,.79,.87]){
+    const z=y+h*a;
+    plate(c,{x:x+w/2-9,y:z-3,w:18,h:6},metal(c,z-3,6),'#593218',3);
   }
-  bevel(c, x, y, w, h, open > 0);
 }
+function labels(c,text,x,y,w,size,align='center',bold=false,color='#42231a'){
+  c.fillStyle=color;c.textAlign=align;c.textBaseline='middle';
+  c.font=`${bold?'bold':'600'} ${size}px ${bold?'Georgia':'Segoe UI'},serif`;
+  c.fillText(text,x,y,Math.max(1,w));
+}
+function leaf(s,u,i,x,y,w,h,portrait){
+  const {c}=u,g=s.g,card=cards[i],own=g.bag[i]||0,extra=free(g,i),trainedCount=trained(g,i);
+  const a=portrait?w:w/2, artH=portrait?h*.51:h, cw=Math.min(a*.80,(artH-26)*512/720),ch=cw*720/512;
+  const left=x+(a-cw)/2,top=y+(artH-ch)/2;
+  c.save();c.shadowBlur=14;c.shadowColor='#43231394';c.shadowOffsetY=5;
+  plate(c,{x:left-1,y:top-1,w:cw+2,h:ch+2},'#291b1c','#825324',cw*.06);c.restore();
+  u.face(i,false,left,top,cw,null);
+  if(own)u.hit(left,top,cw,ch,'Tiedot · '+card.name,()=>s.open('card',i));
+  const l=x+(portrait?0:a)+a*.09,r=x+w-a*.09,mid=(l+r)/2,b=y+(portrait?artH:0),space=(portrait?h-artH:h)-22;
+  const line=space/10.7,f=Math.min(19,line*.76,a*.052),wide=r-l;
+  const at=n=>b+9+line*n;
+  const titleSize=Math.min(37,line*.99,a*.08);
+  labels(c,card.name,mid,at(.93),wide,titleSize,'center',true);
+  labels(c,`${card.kind}   ·   ${card.class}   ·   ${card.tier}`,mid,at(1.95),wide,f,'center',false,'#814126');
+  const shield=runes[g.runes[i]]?.shield||0, reserve=reserve42(g,i),deployed=trainedCount-reserve;
+  const stats=[['Hyökkäys',card.atk,'HP',card.hp+(shield?' + '+shield:'')],['Nopeus',card.step,'Kantama',card.range],
+    ['Omistat',own,'Albumi',Math.min(1,own)],['Rivit / reservi',`${deployed} / ${reserve}`,'Jonossa',waiting(g,i)],['Vapaana',extra,'Koulutus',remaining(duration(i))]];
+  for(const [j,row] of stats.entries()){
+    const cy=at(3.13+j);
+    c.fillStyle='#88533050';c.fillRect(l,cy-line*.49,wide,1);
+    for(let k=0;k<2;k++){
+      const p=l+k*wide*.53;
+      labels(c,row[k*2],p,cy,wide*.28,f,'left');
+      labels(c,String(row[k*2+1]),p+wide*.47,cy,wide*.187,f*1.1,'right',true,'#743120');
+    }
+  }
+  labels(c,card.skill,mid,at(8.42),wide,f*1.19,'center',true,'#853819');
+  const words=(card.brief||card.text||'').split(' '),rows=[''];
+  for(const word of words){if((rows.at(-1)+word).length>wide/(f*.52)&&rows.length<2)rows.push('');rows[rows.length-1]+=word+' '}
+  rows.forEach((v,j)=>labels(c,v.trim(),mid,at(9.43+j*.82),wide,f*.94));
+}
+function turnPage(s,u,m,i,x,y,w,h,portrait){
+  const now=performance.now();
+  if(m.lastCard43!==i){
+    m.flip43=m.lastCard43!=null&&!s.reduce?{start:now,direction:m.page<m.prior43?-1:1}:null;
+    m.lastCard43=i;m.prior43=m.page;
+  }
+  const turn=m.flip43;if(!turn)return;
+  const p=(now-turn.start)/265;
+  if(p>=1||s.reduce){m.flip43=null;return}
+  const {c}=u,side=turn.direction*(p<.5?1:-1),span=(portrait?w:w/2)*Math.abs(Math.cos(Math.PI*p));
+  c.save();c.translate(x+(portrait?(side>0?0:w):w/2),y);c.scale(side,1);
+  c.globalAlpha=Math.sin(Math.PI*p)*.95;
+  c.shadowBlur=18;c.shadowColor='#291309bd';
+  c.fillStyle=gradient(c,0,h,'#b58a54','#f4dfb9','#d3ac74');
+  c.beginPath();c.moveTo(0,11);c.quadraticCurveTo(span*.6,-11,span,7);c.lineTo(span,h-8);c.quadraticCurveTo(span*.72,h-26,0,h-3);c.closePath();c.fill();c.restore();
+}
+export function fort42(s,u){
+  const {W,H,c,txt,rect,hit}=u,{g,m}=s,now=now42(s);
+  s.areas.length=0;s.hover37=s.overCard41=s.raisedHit41=s.menuHint=null;
+  m.order42??=order(g);m.quantity42??={};m.role43??=0;
+  const list=m.order42.filter(i=>matchesRole43(cards[i],m.role43));
+  if(m.key!=null && !m.direct43){m.page=Math.max(0,list.indexOf(m.key));m.direct43=true}
+  s.pages=list.length;m.page=Math.max(0,Math.min(m.page,list.length-1));
+  const i=list[m.page],card=cards[i],own=g.bag[i]||0,open=free(g,i),qty=Math.max(1,Math.min(m.quantity42[i]||1,open));
+  const short=H<510,phone=W<560&&H>W,small=W<785,pad=short||small?4:18;
+  const w=Math.min(W-pad*2,1100),h=Math.min(H-pad*2,916),x=(W-w)/2,y=(H-h)/2,mid=W/2;
+  const head=short?39:phone?89:106,foot=short?88:phone?142:126;
+  const by=y+head+5,bh=h-head-foot-10,bw=w-22;
+  rect(0,0,W,H,'#0b0611c9');hit(0,0,W,H,'Sulje',s.close);hit(x,y,w,h,'',()=>{});
+  plate(c,{x,y,w,h},gradient(c,y,h,'#4e2721','#211419','#341919'),metal(c,y,h),10);
+  const prev=s.stack.at(-1),barracks=prev?.tab==='cards'?s.back:()=>s.open('cards');
+  if(!short){
+    if(prev)command(s,u,x+7,y+6,32,34,'‹',s.back,{size:22});
+    command(s,u,x+(prev?42:7),y+6,small?63:121,34,'Kasarmi',barracks,{size:small?12:16});
+    command(s,u,x+w-42,y+6,35,34,'×',s.close,{size:21});
+    if(!small)command(s,u,x+w-168,y+6,121,34,'Pakat',()=>s.open('packs42'));
+    txt('Värvää',mid+(small?25:0),y+23,small?19:31,gold,'center',w-(small?174:355),true);
+  }
+  const span=short?w-54:Math.min(w-14,810),dx=span/4;
+  if(short)command(s,u,x+w-41,y+3,36,32,'×',s.close);
+  roles.forEach((label,j)=>command(s,u,(short?x+5:mid-span/2)+j*dx,y+(short?3:phone?45:53),dx-3,short?32:phone?37:43,label,()=>{
+    m.role43=j;m.page=0;s.focus=-1;
+  },{active:m.role43===j,size:small?13:17}));
+  const bx=x+11;
+  folio(u,bx,by,bw,bh,phone);leaf(s,u,i,bx,by,bw,bh,phone);turnPage(s,u,m,i,bx,by,bw,bh,phone);
+  const row=y+h-foot,ctrl=short?34:43,side=phone?Math.min(95,w*.30):Math.min(144,w*.23);
+  const navY=y+h-ctrl-6;
+  const change=d=>{m.page=(m.page+d+list.length)%list.length;s.focus=-1};
+  command(s,u,x+7,navY,side,ctrl,'‹ Edellinen',()=>change(-1),{size:small?13:16});
+  command(s,u,x+w-side-7,navY,side,ctrl,'Seuraava ›',()=>change(1),{size:small?13:16});
+  txt(`${m.page+1} / ${s.pages}`,mid,navY+ctrl/2,short?14:19,gold,'center',w-2*side-18,true);
+  const job=g.drills.find(d=>d.type===i),queue=g.drills.reduce((n,d)=>n+d.n,0);
+  const hint=job?`Jonossa ${job.n} · ${clock42(job.next-now)}`:queue?`Jonossa ${queue} · ${clock42(g.drills.at(-1).end-now)}`:'Ensimmäinen kortti säilyy albumissa';
+  const sy=phone?row+36:row+6,boxW=phone?w-16:Math.min(w*.51,432),at=x+w-boxW-8;
+  const labelX=phone?mid:(x+at)/2, labelY=phone?row+17:sy+ctrl/2;
+  const label=(t)=>txt(t,labelX,labelY,small?12:16,light,'center',phone?w-16:at-x-18);
+  if(open&&built(g,'castle')&&!g.battle){
+    const step=Math.min(ctrl,boxW*.17);
+    label(job||queue?hint:`Erä ${remaining(duration(i)*qty)}  ·  1 jää albumiin`);
+    for(const dir of [-1,1]){
+      const n=qty+dir;
+      command(s,u,at+(dir>0?step*2:0),sy,step,ctrl,(dir<0?'Vähennä · ':'Lisää · ')+card.name,
+        n>=1&&n<=open?()=>{m.quantity42[i]=n}:null,{label:dir===1?'+':'−',size:22});
+    }
+    txt(qty,at+step*1.5,sy+ctrl/2,18,gold,'center',step*.95);
+    command(s,u,at+step*3+5,sy,boxW-step*3-5,ctrl,`Kouluta · ${card.name} × ${qty}`,()=>{
+      if(!s.busy&&s.m===m&&card===cards[list[m.page]]&&free(s.g,i)>=qty)s.send('recruit',i,qty,()=>{m.quantity42[i]=1});
+    },{label:'Kouluta',active:true,size:small?14:19});
+  }else{
+    label(g.battle?'Taistelu kesken':!built(g,'castle')?'Usvalinna puuttuu':job?hint:!own?'Kortti puuttuu · tarvitset kaksi':own===1?'Ainoa kortti on albumissa':'Ei vapaita lisäkortteja');
+    command(s,u,at,sy,boxW,ctrl,'Pakat · '+card.name,()=>s.open('packs42',card.kind),{label:card.kind+'-pakka',active:true});
+  }
 
-export function fort42(s, u) {
-  const { g, m } = s, { W, H, c, rect, txt, hit } = u, now = now42(s);
-  s.areas.length = 0;
-  s.hover37 = s.overCard41 = s.raisedHit41 = s.menuHint = null;
-  m.order42 ??= order(g); m.quantity42 ??= {};
-  const mobile = W < 720, short = H < 480, pad = W < 600 || short ? 4 : 16;
-  const w = Math.min(W - 2 * pad, mobile ? 690 : 1370), h = Math.min(H - 2 * pad, 1080);
-  const x = Math.floor((W - w) / 2), y = Math.floor((H - h) / 2), gap = mobile || short ? 6 : 10;
-  const head = short ? 61 : mobile ? 88 : 84, foot = mobile ? 105 : short ? 59 : 72;
-  const cols = mobile ? 1 : 2, rows = Math.max(1, Math.min(4, Math.floor((h - head - foot + gap) / 175)));
-  const count = cols * rows, dx = (w - gap) / cols, dy = (h - head - foot + gap) / rows;
-  s.pages = Math.ceil(m.order42.length / count);
-  m.page = Math.min(m.page, s.pages - 1);
-  rect(0, 0, W, H, '#0b0611c9');
-  hit(0, 0, W, H, 'Sulje', s.close); hit(x, y, w, h, '', () => {});
-  frame(u, x, y, w, h);
-  walnut(u, x + 5, y + 5, w - 10, h - 10, '#10091533');
-  silk(u, x + 6, y + 6, w - 12, head - 11, 2);
-  const hasBack = !!s.stack.length && W >= 290, left = x + 10, line = y + (short || mobile ? 9 : 12);
-  if (hasBack) command(s, u, left, line, 44, 44, '‹', s.back, { size: 26 });
-  const prev = s.stack.at(-1), barracks = prev?.tab === 'cards' ? s.back : () => s.open('cards');
-  command(s, u, left + (hasBack ? 47 : 0), line, mobile ? 72 : 125, 44, 'Kasarmi', barracks,
-    { symbol: mobile ? null : 'castle', size: mobile ? 13 : 16 });
-  command(s, u, x + w - 54, line, 44, 44, '×', s.close, { size: 23 });
-  const center = x + w / 2 + (mobile ? (hasBack ? 37 : 14) : 0);
-  if (!mobile) {
-    command(s, u, x + w - 183, line, 124, 44, 'Pakat', () => s.open('packs42'), { symbol: 'cards' });
-    rule(c, x + 194, y + 31, w / 2 - 284); rule(c, x + w / 2 + 90, y + 31, w / 2 - 284);
-  }
-  txt('Värvää', center, line + (mobile || short ? 22 : 18), mobile ? 24 : 30, gold, 'center', mobile ? w - (hasBack ? 190 : 142) : 170, true);
-  if (!short) txt(g.realm42 ? 'Ensimmäinen kortti jää albumiin. Kouluta lisäkappaleet.' : 'Valitse joukko ja koulutettava määrä.',
-    x + w / 2, y + head - 20, mobile ? 12 : 15, light, 'center', w - 26);
-  m.order42.slice(m.page * count, (m.page + 1) * count).forEach((i, j) =>
-    panel(s, u, i, x + gap + (j % cols) * dx, y + head + Math.floor(j / cols) * dy, dx - gap, dy - gap, now));
-  const base = y + h - foot + 5, fy = y + h - 54, mid = x + w / 2;
-  const pageW = mobile ? w - 22 : 267, pageX = mobile ? left : x + w - pageW - 11;
-  const qx = x + 12, qw = mobile ? w - 24 : pageX - qx - 8, qh = mobile ? 43 : foot - 14;
-  rect(qx, base, qw, qh, '#130e1cce');
-  const first = g.drills[0], queue = g.drills.reduce((sum, d) => sum + d.n, 0);
-  icon(c, 'time', qx + 21, base + qh / 2, 24);
-  if (first) {
-    txt(`${cards[first.type].name}  ·  ${clock42(first.next - now)}`, qx + 41, base + qh * .28,
-      mobile ? 13 : 16, gold, 'left', qw - 50, true);
-    txt(`Jonossa ${queue}   ·   Kaikki valmiina ${clock42(g.drills.at(-1).end - now)}`, qx + 41,
-      base + qh * .67, mobile ? 12 : 14, light, 'left', qw - 50);
-    u.bar(qx, base + qh - 5, qw, 1 - (first.next - now) / first.step);
-  } else txt('Koulutusjono on tyhjä', qx + 41, base + qh / 2, 15, mute, 'left', qw - 50);
-  const bw = Math.min(98, (pageW - 65) / 2);
-  command(s, u, pageX, fy, bw, 44, '‹ Edellinen', m.page ? () => m.page-- : null, { size: 14 });
-  txt(`${m.page + 1} / ${s.pages}`, mobile ? mid : pageX + pageW / 2, fy + 22, 15, gold, 'center', pageW - 2 * bw);
-  command(s, u, pageX + pageW - bw, fy, bw, 44, 'Lisää ›', m.page < s.pages - 1 ? () => m.page++ : null);
 }

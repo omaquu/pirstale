@@ -1,3 +1,4 @@
+import { sendKatko43 } from './sendKatko43'
 import { useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { workshopFetch } from '../cards/practice'
@@ -34,9 +35,9 @@ export function UnitRoster43({ free }: { free: number[] }) {
   }
   return <>
     <button type="button" onClick={()=>{choose(null); show(''); dialog.current?.showModal()}}>Joukot · Bossiraidi</button>
-    {createPortal(<dialog className="unit-roster43" ref={dialog} aria-label="Joukkokortit bossiraidiin">
+    {createPortal(<dialog className="unit-roster43" ref={dialog} aria-label="Joukkokortit Kätköön tai bossiraidiin">
       <header><h2>Joukkokortit</h2><button onClick={()=>dialog.current?.close()}>Sulje</button></header>
-      <p>Valitse yksi vapaa kortti sankarin sijaan. Koulutuksessa ja armeijoissa olevia kortteja ei voi lähettää.</p>
+      <p>Valitse kortti. Kätkössä voit kouluttaa ylimääräiset kappaleet. Raidiin lähtee yksi vapaa kortti sankarin sijasta.</p>
       {!options.length && <p>Ei vapaita joukkoja. Avaa Beast- tai Soldier-pakka Varastossa.</p>}
       <section>{options.map(p=><button type="button" key={p.id} disabled={busy} aria-pressed={p.id===picked}
         onClick={()=>{choose(p.id);show('')}}>
@@ -44,6 +45,9 @@ export function UnitRoster43({ free }: { free: number[] }) {
         </button>)}</section>
       <footer><span role="status">{notice}</span>
         {picked!=null && <button disabled={busy||!free[picked]} onClick={()=>commit(picked)}>Lähetä raidiin · {prints[picked].name} · {prints[picked].hp} HP</button>}
+        {picked!=null && <button type="button" disabled={busy||!free[picked]} onClick={()=>{
+          dialog.current?.close();sendKatko43({unit:picked})
+        }}>Lähetä Kätköön</button>}
       </footer>
     </dialog>,document.body)}
   </>

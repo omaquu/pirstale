@@ -12,7 +12,7 @@ export function migrate43(db) {
     db.exec(readFileSync(new URL('../../migrations/0006_katko43.sql',import.meta.url),'utf8'))
     // Reject partial / experimental schemas, including pilot databases.
     for (const [table,fields] of Object.entries({
-      katko43_clock:'singleton,epoch', katko43_wallet:'owner,Beast,Soldier',
+      katko43_season:'singleton,number', katko43_clock:'singleton,epoch', katko43_wallet:'owner,Beast,Soldier',
       katko42_actions:'owner,action,payload,result', katko42_cards:'owner,card,kind,name,copies',
       katko42_transfer:'owner,migrated,original,settled', katko42_seasons:'owner,season,version,game',
       katko43_locks:'owner,hero,ends', katko42_packs:'owner,source,event,kind,created',

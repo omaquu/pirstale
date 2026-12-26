@@ -101,7 +101,7 @@ export function menu(s, u) {
     }
     case 'season42': {
       const q=g.terms42,fee=Math.max(0,s.seats42.length-1)*terms.rentPerDay;
-      title=`Kausi ${q.number}  ·  ${terms.days} vrk`;sub='Jäljellä '+remaining(q.ends-g.last);
+      title=`Kausi ${q.number}`;sub='Kausi vaihtuu vain pelin omistajan päätöksellä.';
       row('Linnaväen huolto',`Kaivosten teho ${efficiency42(g)} % · ruoka ja juomat`,go('supplyDesk42'));
       row(`Ylläpito · ${fee} kuparia / vrk`,`Ensimmäinen ilmainen, muut ${terms.rentPerDay} kuparia / linna.`);
       row(`Maksettu ${q.paid} · rästissä ${q.unpaid}`,'Rästi kuitataan seuraavista kuparituloista.');
@@ -356,6 +356,18 @@ export function menu(s, u) {
         'Automaattinen hoito partiolla',
         act('threshold', cycle([25, 35, 55], g.threshold)),
       );
+      break;
+    }
+    case 'vaultHero43': {
+      const id=leaders.findIndex(h=>h?.instance===i);
+      title=id<0?'Kortti ei ole vapaa':leaders[id].name+' · Valitse tehtävä';
+      sub='Vahvista vaihto seuraavalla sivulla. Sankari ei voi osallistua samalla raidiin.';
+      if(id>=0)for(const castle of s.seats42)for(const job of ['guard','scout']){
+        row((job==='guard'?'Linna':'Retki')+' · '+castle.name,job==='guard'?'Puolusta linnaa':'Johda retkijoukkoa',()=>{
+          s.open('candidate43',job,castle.id);s.m.identity=i;
+        });
+      }
+      row('Takaisin Varastoon','Ei muutoksia',()=>s.route43('inventory'));
       break;
     }
     case 'train41': {

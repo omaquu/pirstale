@@ -35,3 +35,9 @@ CREATE TABLE IF NOT EXISTS katko43_wallet (
   owner TEXT PRIMARY KEY REFERENCES profiles(id) ON DELETE CASCADE,
   Beast INTEGER NOT NULL CHECK(Beast>=0), Soldier INTEGER NOT NULL CHECK(Soldier>=0)
 );
+-- Never advance an existing season during migration.
+CREATE TABLE IF NOT EXISTS katko43_season (
+  singleton INTEGER PRIMARY KEY CHECK(singleton=1), number INTEGER NOT NULL CHECK(number>=1)
+);
+INSERT OR IGNORE INTO katko43_season(singleton,number)
+  SELECT 1, COALESCE(MAX(season),1) FROM katko42_seasons;

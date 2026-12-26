@@ -10,25 +10,27 @@ import {campaignCards} from './force35.mjs';
 import {check} from './idle.mjs';
 import {lvl} from './plant.mjs';
 import {register40,newPath43} from './chronicle40.mjs';
-import {terms,DAY,startTerms42,draw42,bonus42,limit42,charge42,finishDrop42} from './economy42.mjs';
+import {startTerms42,draw42,bonus42,limit42,charge42,finishDrop42} from './economy42.mjs';
 export function register42(){registerHeroes42();registerSoldiers42(recruits)}
-export function join42(g,now,number=1,ends){
- register42();embark40(g);init42(g);g.supply42=provision42();startTerms42(g,now,number,ends);
+export function join42(g,now,number=1){
+ register42();embark40(g);init42(g);g.supply42=provision42();startTerms42(g,now,number);
  for(const c of campaignCards){g.bag[c.id]??=0;g.ready[c.id]??=0}
  return g.demoOffset==null?newPath43(g):g;
 }
 export function create42(now,seed){register42();return join42(campaign(now,seed),now)}
 export function create43(now,seed){return begin43(create42(now,seed))}
-// Only the authoritative host creates the next season. No client command can
-// change its deadline or submit a balance. Lost kingdoms retain that same deadline.
-function renew(g,now,expired){
- const prev=g.terms42,period=terms.days*DAY;
- const steps=expired?1+Math.floor((now-prev.ends)/period):0;
+// Host-only transition: never reachable from a player's order or clock.
+export function nextSeason43(g,now,number){
+ check(Number.isSafeInteger(number)&&number>g.terms42.number&&now>=g.last);
+ return renew(g,now,number);
+}
+function renew(g,now,number){
+ const prev=g.terms42,expired=number>prev.number;
  let seed=Math.floor(Math.random()*2**32);
  if(seed===(g.seed>>>0))seed=(seed+1)>>>0;
  const next=campaign(now,seed);
  if(g.demoOffset!=null)next.demoOffset=g.demoOffset;
- join42(next,now,prev.number+steps,prev.ends+steps*period);
+ join42(next,now,number);
  next.bag=g.bag.slice();next.packs=g.packs;next.soldierPacks=g.soldierPacks;
  next.packSeed=g.packSeed;next.terms42.dropSeed=prev.dropSeed;
  next.ready=next.ready.map((n,i)=>Math.min(n,Math.max(0,next.bag[i]-1)));
@@ -46,13 +48,13 @@ function renew(g,now,expired){
  for(const key of Object.keys(g))delete g[key];Object.assign(g,next);
  return {g,elapsed:0,reply:next.notice,reset42:true};
 }
-const extra=new Set(['open42','guard42','scout42','supply42','ward43','fort43','meal42','care42']);
+const extra=new Set(['open42','guard42','scout42','swap43','supply42','ward43','fort43','meal42','care42']);
 // Caller owns a SQLite BEGIN IMMEDIATE or IndexedDB readwrite transaction.
 // A rejected command must abort it, including any elapsed-time settlement.
 export function dispatch42(g,cmd,time,exchange){
  // Stage elapsed training together with the order, also for the local demo.
  // A bad destination must not commit a tick, consume the id or advance rev.
- if(g.realm42 && ['transfer43','formation40','army'].includes(cmd.k)){
+ if(g.realm42 && ['transfer43','formation40','army','swap43'].includes(cmd.k)){
   const next=structuredClone(g), result=dispatch(next,cmd,time,exchange);
   if(result.reset42)for(const key of Object.keys(g))delete g[key];
   Object.assign(g,next);
@@ -65,7 +67,7 @@ function dispatch(g,cmd,time,exchange){
  register42();
  const {k,a,b,id}=cmd,now=Math.max(g.last,time+(g.demoOffset??0));
  check(Number.isSafeInteger(now));
- if(now>=g.terms42.ends)return renew(g,now,true);
+ g.terms42.ends=null; // Retire deadlines from older saves without losing progress.
  if(k!=='sync'){
   check(cmd.rev===g.rev,'Tilanne muuttui. Päivitä näkymä.');
   check(id==null||(typeof id==='string'&&id.length>0&&id.length<=128&&!g.processed.includes(id)),'Tilaus on jo kirjattu.');
@@ -73,7 +75,7 @@ function dispatch(g,cmd,time,exchange){
  }
  const count=seats42(g).length;
  g.supply42??=provision42();
- if(k==='restart'){check(g.lost&&!g.battle);return renew(g,now,false)}
+ if(k==='restart'){check(g.lost&&!g.battle);return renew(g,now,g.terms42.number)}
  if(k==='upgrade'){
   // A deadline can pass between the last client snapshot and this order.
   // Resolve the previous site first and check the actual destination tier.
@@ -85,6 +87,15 @@ function dispatch(g,cmd,time,exchange){
   check(!g.battle);const out=processTurn(g,{k:'sync'},now);
   settleDistricts43(g);
   if(k==='open42'||k==='open')out.reply={picks:draw42(g,k==='open'?'Beast':a)};
+  else if(k==='swap43'){
+   const post=g.posts42.find(p=>p.id===a);
+   check(post && post.scout===g.leader && post.guard!=null && post.guard!==g.leader && b==null,'Valitse oman linnan partio.');
+   // assign42 enforces gate, pending defence, ownership and AP. The two
+   // detachments follow their respective leaders, including attached runes.
+   assign42(g,a,'guard',post.scout);
+   for(const key of ['army','troops42','runes'])[post[key],g[key]]=[g[key],post[key]];
+   out.reply='Sankarit ja joukot vaihtoivat paikkoja.';
+  }
   else if(k==='meal42'||k==='care42')out.reply=provisionOrder42(g,k);
   else if(k==='supply42')out.reply=bonus42(g);
   else if(k==='ward43'||k==='fort43')out.reply=district43(g,k,a,b);

@@ -152,7 +152,7 @@ export function lesson43(g, id, landmark, now = g.last) {
         'Valitse lähellä oleva vapaa ruutu ja paina Ratsasta. Myös kaksoisnapsautus toimii.',
         'Lumi ja lätäköt vievät lisäliikettä. Lepää eväällä tai lopeta vuoro. Vuoron vaihtuessa viholliset liikkuvat.',
         'Palaa kaupunkiin M-näppäimellä tai Kaupunki-painikkeesta. Lunasta palkinto oppaasta.',
-      ], `${g.ap} LP · ${g.stock.food} evästä · kausi ${terms.days} päivää`, route());
+      ], `${g.ap} LP · ${g.stock.food} evästä · kauden vaihtaa pelin omistaja`, route());
     case 'mine': {
       const p=target('mine');
       return lesson(['map39Ore','map39Shards','map39Cave'], [

@@ -13,11 +13,11 @@ function check(ok, message, status = 409) {
 }
 
 function campaign(db, id, now) {
-  const row = db.prepare('SELECT version,game FROM katko42_seasons WHERE owner=? ORDER BY season DESC LIMIT 1').get(id)
+  const row = db.prepare('SELECT version,game FROM katko42_seasons WHERE owner=? AND season=(SELECT number FROM katko43_season WHERE singleton=1)').get(id)
   if (!row) return null
   const g = JSON.parse(row.game)
-  check(row.version === 1 && Number.isSafeInteger(g.terms42?.ends), 'Tuntematon kausitallenne.')
-  return now < g.terms42.ends ? g : null
+  check(row.version === 1 && Number.isSafeInteger(g.terms42?.number), 'Tuntematon kausitallenne.')
+  return g
 }
 
 // ready is the realm-wide muster, including every deployment. Unlike recruitment,

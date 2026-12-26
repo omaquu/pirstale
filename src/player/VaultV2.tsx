@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { sendKatko43 } from './sendKatko43'
 import { UnitRoster43 } from './UnitRoster43'
 import { packArt } from '../cards/artUrls'
 import { KatkoPackOpening, type KatkoPackKind } from '../viewer/PackKatko43'
@@ -1557,6 +1558,11 @@ export default function VaultV2({
                     <div className="v2-inspect-actions">
                       <button
                         type="button"
+                        hidden={!katko.account || !fixedHero(row.hero.name)}
+                        className="v2-btn-gold"
+                        onClick={()=>{setInspectCard(null);sendKatko43({heroId:row.hero.id})}}
+                      >Lähetä Kätköön</button>
+                      <button type="button"
                         className={heroInWorkshop(row.hero.id) ? 'v2-btn-gold' : 'v2-btn-obsidian'}
                         onClick={() => toggleHeroWorkshop(row)}
                       >

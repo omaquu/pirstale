@@ -3,15 +3,13 @@ import { cardStats, readDraft, maxUsesForTier, weapons } from '../../src/cards/e
 import { fixedHero } from '../../src/cards/usvavala.mjs';
 import { normalizeHideout } from '../../src/player/hideout.mjs';
 import { leaders } from '../../src/katko/pirstale.mjs';
-import { create43, dispatch42, register42 } from '../../src/katko/realm42.mjs';
+import { create43, dispatch42, register42, nextSeason43 } from '../../src/katko/realm42.mjs';
 import { commanderKit43 } from '../../src/katko/catalog42.mjs';
-import { terms, DAY } from '../../src/katko/economy42.mjs';
 import { seats42, release42 } from '../../src/katko/roster42.mjs';
 import { inventory42, addCopies42 } from './drops.mjs';
 import { wallet, saveWallet } from './packs.mjs';
 
 register42();
-const period = terms.days * DAY;
 function check(ok,message) {
   if (!ok) throw Object.assign(new Error(message), {status:409});
 }
@@ -108,13 +106,13 @@ function withLeaders(rows,run) {
   }
 }
 
-export function season42(now,epoch) {
+export function season42(db,now,epoch) {
   check(Number.isSafeInteger(epoch) && Number.isSafeInteger(now) && now>=epoch,'Kausi ei ole alkanut.');
-  return 1+Math.floor((now-epoch)/period);
+  return db.prepare('SELECT number FROM katko43_season WHERE singleton=1').get().number;
 }
 
 export function campaign42(db,owner,now,epoch,op,args) {
-  const season = season42(now,epoch), ends = epoch+season*period;
+  const season = season42(db,now,epoch), ends = null;
   const row = current(db,owner);
   check(!row || (row.version===1 && row.season<=season),'Tarkista tallenneversio ja kausikello.');
   const starting = row?.season!==season;
@@ -126,7 +124,7 @@ export function campaign42(db,owner,now,epoch,op,args) {
   const bag = inventory42(db,owner);
   const previous = row && JSON.parse(row.game);
   if (previous) {
-    check(previous.realm42 && previous.version===24 && previous.terms42.ends===epoch+row.season*period && previous.demoOffset==null,'Tuntematon kampanja.');
+    check(previous.realm42 && previous.version===24 && previous.terms42?.number===row.season && previous.demoOffset==null,'Tuntematon kampanja.');
     check(now>=previous.last,'Palvelinkello kulkee jäljessä.');
   }
   if (starting && op==='sync') {
@@ -161,6 +159,7 @@ export function campaign42(db,owner,now,epoch,op,args) {
       g.packs=packs.Beast+(previous ? 0 : g.packs);
       g.soldierPacks=packs.Soldier+(previous ? 0 : g.soldierPacks);
       g.heroIds42=ids;
+      if(previous && row.season!==season)nextSeason43(g,now,season);
       const existing = new Set(g.posts42.map(p=>p.id));
       const result = dispatch42(g,cmd,now);
       for (const p of g.posts42) {
@@ -186,8 +185,8 @@ export function campaign42(db,owner,now,epoch,op,args) {
   saveWallet(db,owner,g);
   db.prepare('DELETE FROM katko43_locks WHERE owner=?').run(owner);
   const lock=db.prepare('INSERT INTO katko43_locks VALUES(?,?,?)');
-  for(const i of new Set(duties(g))) lock.run(owner,ids[i],ends);
-  if (spare) lock.run(owner,spare,ends);
+  for(const i of new Set(duties(g))) lock.run(owner,ids[i],Number.MAX_SAFE_INTEGER);
+  if (spare) lock.run(owner,spare,Number.MAX_SAFE_INTEGER);
   db.prepare(`INSERT INTO katko42_seasons VALUES(?,?,1,?)
     ON CONFLICT(owner,season) DO UPDATE SET game=excluded.game`).run(owner,season,JSON.stringify(g));
   return structuredClone({...out,version:'43',season,ends,seats,leaders:roster,needHeroes:0});

@@ -45,9 +45,9 @@ function restoreStock(original,updated,known) {
 // Keep the full inventory in profiles. All Workshop consumers (including fallback
 // choices, Mirella burns, duels and drop bonuses) see only the available cards.
 // Reinsert the originals on every profile write, including multi-account escrow.
-function projection(db,clock) {
-  const query = db.prepare('SELECT hero FROM katko43_locks WHERE owner=? AND ends>?')
-  const locked = id => new Set(query.all(id,clock()).map(r=>r.hero))
+function projection(db) {
+  const query = db.prepare('SELECT hero FROM katko43_locks WHERE owner=?')
+  const locked = id => new Set(query.all(id).map(r=>r.hero))
   function project(id,raw) {
     const hidden=locked(id)
     if (!hidden.size) return raw
@@ -112,7 +112,7 @@ async function command(db,engine,req,now,epoch) {
   const account=()=>({gold:load(db,id)?.gold ?? 0,packOffer:packOffer42(db,id,now),packs:wallet(db,id),
     freeUnits:freeUnits43(db,id,now)})
   if (op==='account') return account()
-  if (op==='enlist') require43(args.season===season42(now,epoch),409,'Päivitä kauden tilanne.')
+  if (op==='enlist') require43(args.season===season42(db,now,epoch),409,'Päivitä kauden tilanne.')
   if (op==='openPack'||op==='packShop') require43(['Beast','Soldier'].includes(args.kind),400,'Tarkista pakka.')
   async function workshop(route,data) {
     const result=await engine.handleRequest({method:'POST',query:new URLSearchParams(route+'=1'),
@@ -202,7 +202,7 @@ export function createKatko43(db,env,{clock=Date.now,random=Math.random}={}) {
   const epoch=db.prepare('SELECT epoch FROM katko43_clock WHERE singleton=1').get()?.epoch
   if (epoch==null && !enabled) return undefined
   let txNow, notices
-  const views=projection(db,()=>txNow ?? clock())
+  const views=projection(db)
   let pending=Promise.resolve()
   function transaction(operation) {
     const task=pending.then(async()=>{

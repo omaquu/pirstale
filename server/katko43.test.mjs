@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { advanceSeason43 } from './katko43/season.mjs'
 import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
 import { randomUUID, randomBytes, createHmac } from 'node:crypto'
@@ -70,7 +71,10 @@ test('Liittyminen vaatii voimassa olevan kauden myös ennen ensimmäistä linnaa
   const {season,ends}=await p.call('sync')
   const args={action:randomUUID(),guardId,scoutId}
   await assert.rejects(p.call('enlist',args),{status:409})
-  setTime(ends)
+  assert.equal(ends,null)
+  setTime(epoch+366*DAY)
+  assert.equal((await p.call('sync')).season,season)
+  advanceSeason43(db,season)
   await assert.rejects(p.call('enlist',{...args,season}),{status:409})
   assert.equal(db.prepare('SELECT * FROM katko42_transfer').get(),undefined)
   assert.equal(db.prepare('SELECT * FROM katko42_actions').get(),undefined)
@@ -540,8 +544,19 @@ test('AFK-lopputilitys ja arkisto ovat atomisia; kausiraja vapauttaa kortit, ei 
   assert.equal(s.reply.picks.length,3)
   assert.equal(s.packs.Beast,campaign.packs.Beast)
   assert.equal(s.gold,Math.round((gold-2)*100)/100)
-  assert.equal(s.ends,epoch+90*DAY)
-  setTime(s.ends)
+  assert.equal(s.ends,null)
+  setTime(epoch+730*DAY)
+  connect()
+  const unchanged=await p.call('sync')
+  assert.equal(unchanged.season,1)
+  assert.equal(unchanged.g.seed,s.g.seed)
+  assert.equal((await p.profile()).heroes.length,0)
+  await assert.rejects(turn(p,unchanged,'advanceSeason43'),{status:409})
+  assert.throws(()=>advanceSeason43(db,2))
+  assert.equal((await p.profile()).heroes.length,0)
+  assert.equal(advanceSeason43(db,1),2)
+  assert.throws(()=>advanceSeason43(db,1))
+  migrate43(db)
   connect()
   await assert.rejects(turn(p,s,'endday'),{status:409})
   await assert.rejects(p.call('enlist',args),{status:409})

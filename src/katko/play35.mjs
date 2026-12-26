@@ -23,7 +23,7 @@ import { trail } from './travel35.mjs';
 import { coords } from './land.mjs';
 import { reveal } from './vision.mjs';
 import { plans } from './plant.mjs';
-import { active } from './combat.mjs';
+import { active,leaders,cards } from './combat.mjs';
 const canvas = document.querySelector('#hud'),
   game = canvas.parentElement,
   cv = surface(1, 1),
@@ -209,11 +209,18 @@ async function send(k, a, b, after) {
     const old = s.g,
       route = k === 'travel' || k === 'assault' ? trail(old, old.at, a) : null,
       requested = s.target,
-      { g, elapsed, reply, market,reset42,trade42,packOffer,patrolEndsAt } = await transact({ k, a, b, rev: old?.rev });
+      { g, elapsed, reply, market,reset42,trade42,packOffer,patrolEndsAt,vault43 } = await transact({ k, a, b, rev: old?.rev });
     if(!g){
       s.map=false;s.auto=false;s.model=null;s.attack38=null;s.target=null;s.walk=null;
       if(cv.isConnected)cv.remove();
-      s.g=null;s.enrolling={role:'guard',page:0,patrolEndsAt};s.close();return;
+      s.g=null;s.enrolling={role:'guard',page:0,patrolEndsAt};s.close();
+      if(vault43?.heroId){
+        const index=leaders.findIndex(h=>h?.instance===vault43.heroId);
+        if(index>=0)Object.assign(s.enrolling,{guard:index,role:'scout'});
+        else s.error='Varaston sankari ei ole enää vapaa.';
+      }
+      if(Number.isInteger(vault43?.unit))s.vaultUnit43=vault43.unit;
+      return;
     }
     s.enrolling=null;
     if(account43&&g.battle&&!old?.battle){
@@ -289,6 +296,14 @@ async function send(k, a, b, after) {
     if (k === 'sync' && elapsed >= 60000 && !g.battle && !s.m) s.open('report');
     if (g.battle && !old?.battle) s.close();
     if (!['power', 'potion', 'sync'].includes(k)) s.choice = 0;
+    const unit=vault43?.unit??s.vaultUnit43;
+    if(vault43||unit!=null){
+      s.vaultUnit43=null;
+      if(g.battle||g.lost)tell('Päätä taistelu tai aloita valtakunta ennen kortin siirtoa.');
+      else if(vault43?.heroId)s.open('vaultHero43',vault43.heroId);
+      else if(Number.isInteger(unit)&&cards[unit]&&g.bag[unit]>0)s.open('train41',unit);
+      else tell('Kortti ei ole enää käytettävissä.');
+    }
     mount();
     s.error = null;
   } catch (e) {
@@ -557,6 +572,9 @@ addEventListener('keydown', (e) => {
     else if (!s.g.battle) s.open('realm');
     return;
   }
+  if(s.m?.tab==='train41'&&['arrowleft','arrowright'].includes(k)){
+    block(e);s.m.page=(s.m.page+(k==='arrowleft'?-1:1)+s.pages)%s.pages;s.focus=-1;return;
+  }
   const slider = s.areas[s.focus]?.slider;
   if (slider && ['arrowleft', 'arrowright'].includes(k)) {
     block(e);
@@ -719,8 +737,7 @@ function frame(now) {
   timeFrame41(s, now);
   if (s.map && !b) prepareRoster41();
   if (!s.busy && !s.anim && !document.hidden) {
-    const deadline=s.g?.terms42?.ends;
-    const rollover=account43 && deadline && s.synced38!=null && s.g.last+now-s.synced38>=deadline;
+    const rollover=account43 && s.synced38!=null && now-s.synced38>=30000;
     if (!s.enrolling && (!b||rollover) && !down && now >= nextSync) send('sync');
     else if (b && !b.result && !s.m && !s.model && now >= nextAuto && (s.auto || (!b.command && active(b)?.side)))
       send('auto');

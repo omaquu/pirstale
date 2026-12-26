@@ -45,14 +45,14 @@ function ledger(s,u,p,r){
 }
 function restWidth(p){
  const {r,hero}=p;
- return Math.min(r.w*(hero?.97:.9),r.h*(hero?.652:.648));
+ return Math.min(r.w*(hero?.96:.9),r.h*(hero?.774:.648));
 }
 function blank(u,p,v){
  const {r,hot,hero}=p,{c,txt}=u;
  const base=hero?null:fan42(v,p.from,p.i,0);
- const w=hero?restWidth(p):Math.min(r.w*.91,base.w),h=hero?w*aspect:base.h*.92;
- c.save();c.translate(center(r),hero?mid(r):mid(base));c.rotate(hero?p.angle:base.angle*.42);
- plate(c,{x:-w/2,y:-h/2,w,h},hot?'#ffcd6140':'#16071477',hot?gold:'#f1ba756e',4);
+ const w=hero?restWidth(p):base.w,h=w*aspect;
+ c.save();c.translate(center(r),hero?r.y+r.h*.96-h/2:mid(base));c.rotate(hero?p.angle:base.angle);
+ plate(c,{x:-w/2,y:-h/2,w,h},hot?'#684327ed':'#26131b8a',hot?gold:'#efbd77b5',Math.max(4,w*.055));
  plate(c,{x:-w/2+3,y:-h/2+3,w:w-6,h:h-6},null,'#1b080a9e',3);
  if(hero||p.from<0)txt('+',0,hero?-h*.15:0,Math.min(w*.61,39),hot?light:'#e5b477','center');
  if(hero){
@@ -63,8 +63,12 @@ function blank(u,p,v){
 }
 function number(u,p,v){
  const {r,i}=p,base=fan42(v,p.from,i,0),d=Math.min(r.h*.158,r.w*.65,32);
- const cx=center(r),cy=Math.max(r.y+d/2,base.y+1);
- if(p.empty)u.txt('+',cx,mid(base),Math.min(r.w*.61,39),p.hot?light:'#e5b477','center');
+ const cx=center(r),cy=Math.max(r.y-v.rows[p.from].bleed+d/2,base.y+1);
+ if(p.empty){
+   const k=Math.min(r.w*.91,30);
+   plate(u.c,{x:cx-k/2,y:mid(base)-k/2,w:k,h:k},'#321b19dc',p.hot?light:'#c18c52',k);
+   u.txt('+',cx,mid(base),k*.85,p.hot?light:'#e5b477','center');
+ }
  plate(u.c,{x:cx-d/2,y:cy-d/2,w:d,h:d},p.selected?'#12685d':'#26131b',p.selected?mint:'#e3ae67',d);
  u.txt(i+1,cx,cy,Math.max(10,d*.73),p.selected?light:gold,'center',d-2,true);
 }
@@ -83,7 +87,7 @@ function captain(u,p,compact){
  const peak=Math.max(base,Math.min(r.w*(compact?1.03:1.35),room,u.H*.285,324));
  const w=base+(peak-base)*z,h=w*aspect;
  const x=clamp(center(r),w*.52+2,u.W-w*.52-2);
- const bottom=mid(r)+base*aspect*.5-Math.min(11,r.h*.075)*z;
+ const bottom=r.y+r.h*.96-Math.min(11,r.h*.075)*z;
  return {x:x-w/2,y:bottom-h,w,h,angle:p.angle*(1-z)};
 }
 function print(s,u,p,v){
@@ -104,12 +108,14 @@ function print(s,u,p,v){
      // an adjacent row, its controls or the open drawer behind the lift.
      const contains=(mx,my)=>{
        if(s.reserveOpen43&&p.from!==-1&&my<v.y)return false;
+       if(hero&&mx>=v.swap.x&&mx<=v.swap.x+v.swap.w&&my>=v.swap.y&&my<=v.swap.y+v.swap.h)return false;
        if(!hero&&p.from===1&&v.phone&&my<r.y-v.rows[1].header.h)return false;
        if(!hero&&p.from<0&&my<v.reserveArea.y)return false;
-       if(!hero&&s.exchange40&&my>=r.y&&(mx<p.hit.x||mx>=p.hit.x+p.hit.w))return false;
+       if(!hero&&(s.exchange40||my>=mid(r)-r.h*.16)&&my>=r.y&&(mx<p.hit.x||mx>=p.hit.x+p.hit.w))return false;
        return true;
      };
      s.overCard41={...raised,key:p.key,pin:p.pin,contains};
+     if(hero)info.contains=contains;
      s.raisedHit41={...s.overCard41,title:p.title,fn:p.use,drag40:p.drag,info};
    }
  }
@@ -145,8 +151,21 @@ export function hand41(s,u,v,table){
    memory.clear();s.overCard41=null;
  }
  const held=s.overCard41;
- const pointer=prints.findLast(p=>p.hot);
- const focus=(held&&over(s,held)&&held.contains(s.mx,s.my)&&prints.find(p=>p.key===held.key))||pointer;
+ const time=s.swapStart44==null?1:clamp((now-s.swapStart44)/460,0,1);
+ const moving=time<1;
+ if(moving){memory.clear();s.overCard41=null}
+ function render(p){
+   if(moving){
+     const j=p.hero?Number(p.role==='Retki'):p.from;
+     const old=p.hero?v.heroes[1-j]:v.rows[1-j].slots[p.i];
+     const f=1-time*time*(3-2*time),arc=Math.sin(Math.PI*time);
+     u.c.save();u.c.translate((center(old)-center(p.r))*f,(mid(old)-mid(p.r))*f-arc*(j?12:Math.min(112,v.h*.38)));
+   }
+   print(s,u,p,v);
+   if(moving)u.c.restore();
+ }
+ const pointer=!moving&&prints.findLast(p=>p.hot);
+ const focus=!moving&&((held&&over(s,held)&&held.contains(s.mx,s.my)&&prints.find(p=>p.key===held.key))||pointer);
  s.overCard41=null;
  for(const p of prints){
    p.hot=p===focus;
@@ -163,19 +182,21 @@ export function hand41(s,u,v,table){
    if(p.hot)s.hover37=presentation(p);
  }
  for(const k of memory.keys())if(!alive.has(k))memory.delete(k);
- swapSeal(u,v.swap,swapHot);
+
  const stack=prints.filter(p=>!p.empty&&p!==focus);
  stack.sort((a,b)=>a.z-b.z||Math.abs((b.i??3)-3)-Math.abs((a.i??3)-3));
- for(const p of stack)print(s,u,p,v);
+ for(const p of stack)render(p);
+ if(focus?.empty)blank(u,focus,v);
  for(const p of prints){
-   if(p.hero)continue;
+   if(p.hero||moving)continue;
    if(p.from>=0)number(u,p,v);
    if(!p.empty&&!p.hot)count(u,p,p.badge);
  }
  if(focus&&!focus.empty){
-   print(s,u,focus,v);
+   render(focus);
    if(!focus.hero)count(u,focus,focus.info);
  }
+ swapSeal(u,v.swap,swapHot);
  const inspect=focus&&!focus.empty?focus:prints.find(p=>p.selected||!p.empty&&(p.hit&&p.hit===s.areas[s.focus]||p.infoHit&&p.infoHit===s.areas[s.focus]));
  if(inspect&&!s.drag40&&!s.m&&(inspect.z>.4||inspect!==focus)){
    // Touch and keyboard previews get the same protection from old receipts

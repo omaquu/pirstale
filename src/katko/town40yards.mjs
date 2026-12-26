@@ -43,7 +43,7 @@ function fence(c,x,y,u,v){
 export function yards40(c,base,list,g){
  const road=cobbles(base),lane=(p,w=16)=>path(c,road,p,w);
  c.save();
- if(list[5])lane([lots40[5],[163,313],[155,321],[139,330]],24);
+ if(list[5])lane([lots40[5],[163,322],[155,330],[139,339]],24);
  if(list[9])lane([[336,290],[333,306],[349,324],[353,345]]);
  if(list[7])lane([[833,291],[824,305],[790,323],[758,334]]);
  if(list[8])lane([lots40[8],[690,313],[684,325],[653,342]],14);

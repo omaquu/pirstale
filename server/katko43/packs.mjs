@@ -28,9 +28,9 @@ function record(db,owner,source,event,kind,now) {
   // Mark the acquisition, not an opening. An award can be consumed in the
   // main vault before the next campaign sync. Never credit an expired run.
   if (kind) db.prepare(`UPDATE katko42_seasons SET game=json_set(game,'$.chronicle.done.pack',json('true'))
-    WHERE owner=? AND season=(SELECT max(season) FROM katko42_seasons WHERE owner=?)
-      AND json_extract(game,'$.chronicle.path')=43 AND json_extract(game,'$.terms42.ends')>?
-      AND json_extract(game,'$.chronicle.done.pack') IS NULL`).run(owner,owner,now);
+    WHERE owner=? AND season=(SELECT number FROM katko43_season WHERE singleton=1)
+      AND json_extract(game,'$.chronicle.path')=43
+      AND json_extract(game,'$.chronicle.done.pack') IS NULL`).run(owner);
   return kind;
 }
 

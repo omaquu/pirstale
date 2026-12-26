@@ -24,6 +24,7 @@ function state(t) {
 test('Tilipakka: vain onnistunut, ensimmäinen saanti edistää kuluvan kauden opasta',t=>{
   const {db,owner,other,insert,done}=state(t)
   insert(owner,1,43,100);insert(other,1,43,200)
+  db.exec('UPDATE katko43_season SET number=2')
   assert.equal(reward42(db,owner,'raid','r1',100,()=>0),'Beast')
   assert.deepEqual(done(owner,1),{})
   insert(owner,2,43,200)

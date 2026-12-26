@@ -59,8 +59,9 @@ function prepare(race,main){
 async function decode(name){
  const im=new Image();im.src=ART[name];await im.decode();return im;
 }
+const crownReady43=ART.crown43?decode('crown43').then(im=>imgs.crown43=im):null;
 const towers=decode('town40Towers').then(im=>imgs.Towers=im);
-export const townReady=Promise.all([ready,stoneReady,vergeReady41,
+export const townReady=Promise.all([ready,stoneReady,vergeReady41,crownReady43,
  ...Object.keys(townArt).flatMap(race=>[
   decode('town40'+race).then(im=>plates[race]=im),
   race!=='ember'&&decode('site38'+race).then(im=>keeps[race]=im),
@@ -293,6 +294,11 @@ export function paintTown(ctx,g,time,preview=null,pan=0,sky=null){
     worksite(ctx,box,site,frame,sx,sy,offset,progress(g,job),time,boxes.workers41);
    }
   }]);
+ }
+ // Recompose the original tree after the keep and its scaffold but before
+ // the loading yard. Same plate coordinates and tint pass, including at night.
+ if(g.realm40&&race==='vale'&&imgs.crown43){
+   items.push([367,()=>ctx.drawImage(imgs.crown43,0,390*540/941,180*960/1672,265*540/941)]);
  }
  items.sort((a,b)=>a[0]-b[0]);for(const [,draw] of items)draw();
  if(g.rates)(mining??=canvasMiners())(ctx,g,time,false,(x,y)=>[x,y],boxes.workers41,haul);

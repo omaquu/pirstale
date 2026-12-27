@@ -20,7 +20,13 @@ Node 24, yksi `createRaidEngine`, sama SQLite ja samat Workshop-istunnot kuin p�
 4. Kun lippu on päällä, ulkoinen `?hideout` on kiinni. Liittyminen (tai päättyneen partion ensimmäinen `sync`) arkistoi vanhan `hideout`-JSONin, kerää passiivituoton, lopettaa AFK-louhinnan ja lunastaa valmistuneen partion kerran oikean Workshopin kautta UTC-kattoineen. Alkuperäinen sekä lopputila ja kuitit säilyvät `katko42_transfer`-rivillä. Keskeneräistä partiota ei katkaista. Vanha nuotiotaso jää historiaan. Uusi linna alkaa T1-tasolta ilman ilmaisia joukkoja tai pakkoja. Vanhan Kätkön materiaalit jäävät arkistoon. Uusi kylä saa normaalin aloitusvaraston. Jo käynnissä olevien maailmojen saldoja ei muuteta. Hyväksytä tämä siirtotapa ja kauden ajoitus ennen avausta.
 5. Pidä yksi Workshop-kirjoittaja. `BEGIN IMMEDIATE` ennen profiililukua, sisäiset D1-erät `SAVEPOINT`-lohkossa. Pöydän GET/SSE, ajastin, chatin moottorikutsut, markkina ja yksikköraidit ovat samassa jonossa. Suorat chat/arkku- ja tapahtumakirjoitukset käyttävät omaa SQLite-yhteyttä saman tiedoston WAL-lukolla. Älä pidä tietokantalukkoa ulkoisen I/O:n yli. Tarkista resurssit, 409/500-virheet, kuittirivit ja levynkasvu etenkin pitkissä kampanjoissa. Älä poista kuitteja tai historiaa ilman hyväksyttyä säilytysmenettelyä.
 
-## Kauden manuaalinen vaihto (ei osa julkaisua)
+## Kätkö 2.0:n kaudenvaihto (ei osa julkaisua)
+
+Omistaja: Ylläpito → Palvelin (HP705) → Päivitä HP705 uusimpaan versioon. Tarkista asennettu versio. Valitse vasta sitten raidien välissä **Aloita uusi Kätkö 2.0 -kausi**, kirjoita näytetty `VAIHDA N` (nykyinen numero) ja vahvista. Tarkista uusi numero ja Kätkö 2.0. Jos yhteys katkesi, tarkista ensin tila, älä käynnistä toista kautta. Pelaajat avaavat Kätkön uudestaan ja valitsevat kaksi sankaria.
+
+Vain HP705:n ylläpitoavain hyväksytään. Erillinen POST `?admin_katko_season=1` kulkee palvelimen kirjoitusjonossa. SQLite-varmistus luodaan kannan viereen `season-N-*/before.sqlite` ja tarkistetaan ennen vaihtoa. Kausi, Hero-lukkojen vapautus ja pysyvä `katko_strategy_launch`-merkintä vaihtuvat samassa transaktiossa. Päivitys itsessään ei vaihda kautta. Säilytä myös palautuksessa merkintää tukeva palvelinversio.
+
+### Vaihtoehto: offline-komento (ei ota 2.0:aa käyttöön yksin)
 
 Tarkista numero palvelimella: `node server/katko43/season.mjs /var/lib/pirstale-hosted/preview.sqlite`. Vain omistajan erillisestä päätöksestä: sulje liikenne ja peli-API, ota palautuskelpoinen SQLite-varmistus, aja palvelutunnuksella sama komento lisäyksellä `--confirm-next-from N` (N = juuri tarkistettu nykyinen numero). Tarkista uusi numero ja käynnistä palvelu. Väärä tai toistettu numero hylätään. Kausi ja Hero-lukot vaihtuvat samassa transaktiossa. Pysyvät kortit ja pakat eivät nollaudu. Päivitys, ajan kuluminen, uudelleenkäynnistys ja pelaajien käskyt eivät vaihda kautta.
 

@@ -11,6 +11,7 @@ import { createSqliteD1 } from './sqlite-d1.mjs'
 import { corsHeaders, createRaidEngine, MAX_RULES_BODY_BYTES, playerLoginRequest, twitchIdToUuid, verifyTwitchJwt, workshopRequest } from '../worker/workshop-api.ts'
 import { verifySession } from '../worker/player-auth.ts'
 import { createDrops } from './hourly-drop.mjs'
+import { createSeasonAdmin } from './katko43/season-admin.mjs'
 import { createServerUpdater } from './server-update.mjs'
 import { createChatBotManager } from './chat-bot-auth.mjs'
 import { createViewerChests } from './viewer-chests.mjs'
@@ -248,7 +249,7 @@ if (chat || chatBots.hasAny()) {
 env.onDungeonNotice = text => bridgeChat.send(text).catch(() => {})
 env.onRaidNotice = text => bridgeChat.send(text).catch(() => {})
 engine = createRaidEngine(env)
-const serverUpdater = createServerUpdater({ env })
+const serverUpdater = createServerUpdater({ env, seasonAdmin:createSeasonAdmin(workshopDb,env,databasePath) })
 let manualDrops
 function activeDrops() {
   if (drops) return drops
@@ -493,7 +494,7 @@ const server = createServer({ requestTimeout: 15000, headersTimeout: 10000 }, as
     const request = new Request(url, { method, headers, body })
     const chatHandler = chatRoute ? chats.get(url.pathname.slice('/api/chat/'.length)) : undefined
     const isServerUpdate = url.pathname === '/api/admin/server-update'
-      || (url.pathname === '/api/workshop/table' && url.searchParams.has('server_update'))
+      || (url.pathname === '/api/workshop/table' && (url.searchParams.has('server_update') || url.searchParams.has('admin_katko_season')))
     const isChatBot = url.pathname === '/api/workshop/table' && url.searchParams.has('chat_bot')
     const isKickWebhook = (url.pathname === '/api/workshop/table' && url.searchParams.has('kick_webhook'))
       || (url.pathname === '/api/chat/kick' && method === 'POST' && (!chatHandler || chatBots.connectedProviders().includes('kick')))

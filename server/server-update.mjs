@@ -32,6 +32,7 @@ function readStatusFile(path) {
 
 export function createServerUpdater({
   env = process.env,
+  seasonAdmin,
   fetchImpl = globalThis.fetch,
   execImpl = execFile,
   now = Date.now,
@@ -45,6 +46,8 @@ export function createServerUpdater({
   const configured = Boolean(triggerFile || unit || customCmd)
 
   let localRunningAt = 0
+  let starting = false
+  let seasonChanging = false
 
   async function fetchLatestCommit() {
     const response = await fetchImpl(`https://api.github.com/repos/${repo}/commits/main`, {
@@ -92,7 +95,25 @@ export function createServerUpdater({
     const deployedCommit = readTextFile(commitFile)
     const status = readStatusFile(statusFile)
     const statusRunning = status?.state === 'running' && Number(status.startedAt ?? 0) > now() - RUNNING_STALE_MS
-    const isRunning = statusRunning || (localRunningAt > now() - 60000)
+    const isRunning = starting || statusRunning || (localRunningAt > now() - 60000)
+    const params = new URL(request.url).searchParams
+    if (params.has('admin_katko_season')) {
+      const respond = (status, data) => new Response(JSON.stringify(data), {status, headers})
+      if (request.method !== 'POST' || params.size !== 1 || params.get('admin_katko_season') !== '1' ||
+          request.headers.get('Content-Type')?.split(';')[0] !== 'application/json') {
+        return respond(400, {error:'Virheellinen kausipyyntö.'})
+      }
+      if (!seasonAdmin) return respond(503, {error:'Päivitä HP705 ensin.'})
+      if (isRunning || seasonChanging) return respond(409, {error:'Ylläpitotoimi on jo käynnissä.'})
+      seasonChanging = true
+      try {
+        const input = await request.json().catch(() => null)
+        const {status:code,...result} = await seasonAdmin.change(input)
+        return respond(code, result)
+      } catch {
+        return respond(500, {error:'Kaudenvaihto epäonnistui. Tarkista kausi ja palvelimen varmuuskopiointi.'})
+      } finally { seasonChanging = false }
+    }
 
     if (request.method === 'GET') {
       const url = new URL(request.url)
@@ -105,6 +126,7 @@ export function createServerUpdater({
       const updateAvailable = Boolean(latest?.sha && deployedCommit && latest.sha !== deployedCommit)
       return new Response(JSON.stringify({
         configured,
+        katkoSeason: seasonAdmin?.current() ?? null,
         repo,
         deployedCommit,
         shortDeployed: deployedCommit ? deployedCommit.slice(0, 7) : null,
@@ -112,6 +134,7 @@ export function createServerUpdater({
         checkError,
         updateAvailable,
         running: isRunning,
+        seasonChanging,
         status,
       }), { status: 200, headers })
     }
@@ -121,10 +144,11 @@ export function createServerUpdater({
         error: 'HP705-automaattipäivittäjää ei ole vielä otettu käyttöön. Aja kerran scripts/install-hp705-updater.sh Proxmox-konsolissa.',
       }), { status: 501, headers })
     }
-    if (isRunning) {
-      return new Response(JSON.stringify({ error: 'Päivitys on jo käynnissä.' }), { status: 409, headers })
+    if (isRunning || seasonChanging) {
+      return new Response(JSON.stringify({ error: seasonChanging ? 'Kaudenvaihto on jo käynnissä.' : 'Päivitys on jo käynnissä.' }), { status: 409, headers })
     }
 
+    starting = true
     try {
       await triggerUpdater()
       localRunningAt = now()
@@ -133,7 +157,7 @@ export function createServerUpdater({
       return new Response(JSON.stringify({
         error: 'Päivityspalvelun käynnistys epäonnistui: ' + (err instanceof Error ? err.message : 'tuntematon virhe'),
       }), { status: 500, headers })
-    }
+    } finally { starting = false }
   }
 
   return { handle }

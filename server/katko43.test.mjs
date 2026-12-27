@@ -742,6 +742,24 @@ test('Retkipäivä vaihtuu itsestään perustamiskellolla myös palvelimen käyn
   connect();assert.equal((await p.call('sync')).g.day,2)
 })
 
+test('Admin starts 2.0 for classic accounts together, with no inherited stock or offline credit',async t=>{
+  const {db,player,connect,setTime}=setup(t)
+  const users=[await owners(player,2),await owners(player,2)]
+  for(const p of users) assert.equal((await p.enlist(...p.ids)).g.strategy46,undefined)
+  db.prepare("UPDATE katko42_seasons SET game=json_set(game,'$.stock.ore',50000,'$.cargo.ore',1000)").run()
+  advanceSeason43(db,1,{strategy:true})
+  connect();setTime(epoch+32*86400000)
+  for(const p of users){
+    const s=await p.call('sync')
+    assert.equal(s.strategyMode51,true); assert.equal(s.g,null)
+    await assert.rejects(p.enlist(...p.ids,1),{status:409})
+    const next=await p.enlist(...p.ids,2)
+    assert.equal(next.g.strategy46.v,1); assert.equal(next.g.level.castle,1)
+    assert.equal(next.g.stock.ore,60); assert.equal(next.g.cargo.ore,0)
+    assert.equal(next.g.last,epoch+32*86400000)
+  }
+})
+
 test('Oma lippu näkyy aloituksessa ja tallentuu; tuntematon tunnus hylätään',async t=>{
   const {player,connect}=setup(t,{strategy:true}),p=await owners(player,2)
   const enlist=flag51=>p.call('enlist',{action:randomUUID(),season:1,guardId:p.ids[0],scoutId:p.ids[1],flag51})

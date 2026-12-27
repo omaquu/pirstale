@@ -377,6 +377,28 @@
   max-width: none !important;
   box-sizing: border-box !important;
 }
+.exchange-copy-picker {
+  display: grid;
+  grid-template-columns: 44px 1fr 44px;
+  align-items: center;
+  text-align: center;
+  color: #ffedc5;
+  font: 700 0.86rem/1.2 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.exchange-copy-picker button {
+  min-height: 44px;
+  padding: 0;
+  border: 1px solid #aa824d;
+  border-radius: 9px;
+  background: linear-gradient(#483042, #24182a);
+  color: #ffdb95;
+  font: 700 1.65rem/1 system-ui, sans-serif;
+  cursor: pointer;
+}
+.exchange-copy-picker button:hover:not(:disabled) { background: #654357; }
+.exchange-copy-picker button:focus-visible { outline: 2px solid #ffe199; outline-offset: 2px; }
+.exchange-copy-picker button:disabled { opacity: 0.55; cursor: wait; }
 .exchange-action-btn {
   display: flex !important;
   flex-wrap: wrap;
@@ -1081,6 +1103,57 @@
   .merchant-stage { min-height: clamp(325px, 64vw, 410px); }
   .merchant-actor { inset: 102px 7% 3%; }
   .merchant-room .shelf-offer .market-foil-pack { height: clamp(95px, 24vw, 145px); }
+}
+
+/* Keep the shop stations below the two game navigation rows on touch screens. */
+@media (max-width: 1024px) {
+  [data-v2-tab="shop"] .v2-top-chrome { gap: 5px; padding: 10px 8px 0; }
+  [data-v2-tab="shop"] .v2-brand-logo,
+  [data-v2-tab="shop"] .merchant-speech-3d { display: none; }
+  [data-v2-tab="shop"] .v2-nav-panel:not(.has-custom-size) .v2-nav-dock {
+    max-width: calc(100vw - 16px);
+    box-sizing: border-box;
+    scrollbar-width: thin;
+  }
+  [data-v2-tab="shop"] .v2-top-right:not(.has-custom-size) {
+    min-width: 0;
+    padding: 3px 6px;
+  }
+  [data-v2-tab="shop"] .v2-top-right-row {
+    justify-content: flex-start;
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+  [data-v2-tab="shop"] .v2-top-right-row > * { flex: none; }
+  .player-hub[data-ui="v2"][data-v2-tab="shop"] .merchant-room-3d {
+    padding: 204px 8px 8px !important;
+  }
+  .player-hub[data-ui="v2"][data-v2-tab="shop"] .merchant-3d-topbar {
+    width: 100% !important;
+    margin-bottom: 0 !important;
+    gap: 4px;
+  }
+  [data-v2-tab="shop"] .merchant-3d-right-status:not(:has(.merchant-vip-chip)) { display: none; }
+  [data-v2-tab="shop"] .merchant-3d-stations {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    width: 100%;
+    gap: 4px;
+  }
+  .player-hub[data-ui="v2"][data-v2-tab="shop"] .merchant-3d-stations > .player-button {
+    min-height: 44px !important;
+    padding: 4px 10px !important;
+    font-size: 13px !important;
+    white-space: normal;
+  }
+}
+@media (max-width: 680px) {
+  [data-v2-tab="shop"] .merchant-3d-stations { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* Leave room for both the selected Hero and its sale controls. */
+  [data-v2-tab="shop"] .exchange-item-card:has(.exchange-copy-picker) .exchange-card-wrap {
+    max-width: clamp(190px, calc(70dvh - 360px), 280px);
+    align-self: center;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

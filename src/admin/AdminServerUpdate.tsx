@@ -11,6 +11,7 @@ type UpdateStatus = {
 }
 
 type ServerUpdateInfo = {
+  katkoSeason?: { number: number; strategy: boolean } | null
   configured: boolean
   repo: string
   deployedCommit: string | null
@@ -19,6 +20,7 @@ type ServerUpdateInfo = {
   checkError: string | null
   updateAvailable: boolean
   running: boolean
+  seasonChanging?: boolean
   status: UpdateStatus | null
 }
 
@@ -32,6 +34,9 @@ export function AdminServerUpdate({ onUpdated }: { onUpdated?: () => void }) {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [katko, setKatko] = useState<boolean | null>(null)
+  const [changing, setChanging] = useState(false)
+  const [confirming, setConfirming] = useState<number | null>(null)
+  const [confirmation, setConfirmation] = useState('')
   const [copied, setCopied] = useState(false)
   const polling = useRef(false)
   const prevRunning = useRef(false)
@@ -39,7 +44,7 @@ export function AdminServerUpdate({ onUpdated }: { onUpdated?: () => void }) {
 
   const load = useCallback(async (check = false, silent = false) => {
     if (local) return
-    if (!silent) setLoading(true)
+    if (!silent) { setLoading(true); confirmSeason(null) }
     try {
       const res = await adminEndpointFetch(`/api/workshop/table?server_update=1${check ? '&check=1' : ''}`)
       if (res.status === 401 || res.status === 403) {
@@ -60,7 +65,11 @@ export function AdminServerUpdate({ onUpdated }: { onUpdated?: () => void }) {
         return
       }
       setInfo(data as ServerUpdateInfo)
-      if (!data.running) {
+      const idle = !data.running && !data.seasonChanging
+      polling.current = !idle
+      const deploymentFinished = prevRunning.current && idle
+      if (!data.seasonChanging) prevRunning.current = Boolean(data.running)
+      if (idle) {
         const api = new URL(tableUrl, location.href)
         api.searchParams.set('drops', '1')
         const status = await fetch(api, {cache:'no-store', signal:AbortSignal.timeout(6000)})
@@ -68,12 +77,10 @@ export function AdminServerUpdate({ onUpdated }: { onUpdated?: () => void }) {
         setKatko(status ? status.katko43 === true : null)
       }
       setError('')
-      if (prevRunning.current && !data.running && data.status?.state === 'succeeded') {
+      if (deploymentFinished && data.status?.state === 'succeeded') {
         setNotice(data.status.message || 'HP705 päivitetty.')
         onUpdated?.()
       }
-      prevRunning.current = Boolean(data.running)
-      polling.current = Boolean(data.running)
     } catch {
       if (!polling.current) setError('Yhteys palvelimeen katkesi.')
     } finally {
@@ -117,6 +124,39 @@ export function AdminServerUpdate({ onUpdated }: { onUpdated?: () => void }) {
     }
   }
 
+  function confirmSeason(number: number | null) {
+    setConfirming(number)
+    setConfirmation('')
+  }
+
+  async function startSeason(expected: number) {
+    if (busy || confirming !== expected || confirmation !== `VAIHDA ${expected}`) return
+    setChanging(true)
+    setNotice('')
+    setError('')
+    confirmSeason(null)
+    let failure = ''
+    try {
+      const res = await adminEndpointFetch('/api/workshop/table?admin_katko_season=1', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({expected, confirmation}), signal:AbortSignal.timeout(90000),
+      })
+      const result = await res.json()
+      if (res.ok && result.number === expected + 1 && result.strategy === true) {
+        setNotice(`Kätkö 2.0 · Kausi ${result.number} alkoi kaikille. Avaa Kätkö uudelleen ja valitse kaksi sankaria.`)
+      } else {
+        failure = result.error || 'Tarkista kausinumero ennen uutta yritystä.'
+      }
+    } catch {
+      failure = 'Vahvistusta ei saatu. Tarkista nykyinen kausi ennen uutta yritystä.'
+    } finally {
+      setInfo(null)
+      await load()
+      if (failure) setError(failure)
+      setChanging(false)
+    }
+  }
+
   async function copyCommand() {
     try {
       await navigator.clipboard.writeText(ONE_TIME_CMD)
@@ -134,7 +174,9 @@ export function AdminServerUpdate({ onUpdated }: { onUpdated?: () => void }) {
     )
   }
 
-  const busy = loading || starting || Boolean(info?.running)
+  const season = info?.katkoSeason
+  const seasonChanging = changing || Boolean(info?.seasonChanging)
+  const busy = seasonChanging || loading || starting || Boolean(info?.running)
   const host = new URL(tableUrl, location.origin).host
 
   return (
@@ -142,7 +184,7 @@ export function AdminServerUpdate({ onUpdated }: { onUpdated?: () => void }) {
       <h2>HP705-palvelimen päivitys ({host})</h2>
       <p>Päivittää HP705:n suoraan GitHubin <code>omaquu/pirstale</code>-haaran <code>main</code> uusimpaan versioon ilman SSH-yhteyttä. Ennen vaihtoa otetaan automaattinen SQLite-varmuuskopio ja ajetaan testit.</p>
 
-      {info && !info.running && <p role="status">Kätkö 0.43: {katko === null ? 'tilaa ei voitu tarkistaa' : katko ? 'käytössä · vanha Kätkö suljettu' : 'ei käytössä · tarkista päivitys ja huoltoasetus'}</p>}
+      {info && !info.running && !seasonChanging && <p role="status">Kätkö: {katko === null ? 'tilaa ei voitu tarkistaa' : katko ? 'käytössä' : 'ei käytössä · tarkista päivitys ja huoltoasetus'}</p>}
       {error && <p className="admin-notice" role="alert">{error}</p>}
       {notice && <p className="admin-notice" role="status">{notice}</p>}
 
@@ -173,20 +215,43 @@ export function AdminServerUpdate({ onUpdated }: { onUpdated?: () => void }) {
       )}
 
       <div className="admin-quick-bar">
-        <button type="button" disabled={loading || starting} onClick={() => void load(true)}>
+        <button type="button" disabled={loading || starting || changing} onClick={() => void load(true)}>
           {loading ? 'Tarkistetaan…' : 'Tarkista päivitykset'}
         </button>
         <button
           type="button"
           className="primary"
-          disabled={busy || !info?.configured}
+          disabled={busy || !info?.configured || confirming !== null}
           onClick={() => void triggerUpdate()}
         >
           {info?.running || starting ? 'Päivitetään HP705…' : '⬇ Päivitä HP705 uusimpaan versioon'}
         </button>
       </div>
 
-      {(!info || !info.configured) && (
+      {seasonChanging && <p role="status">Varmistetaan tietokanta ja vaihdetaan Kätkön kausi…</p>}
+      {info && !info.running && !changing && (
+        <section className="boss-card" style={{ maxWidth: 780 }} aria-label="Kätkön kaudenvaihto">
+          <h3>Kätkön kausi</h3>
+          {!season ? <p>{katko === false ? 'Kätkö ei ole käytössä.' : 'Päivitä HP705 ensin. Tavallinen päivitys ei vaihda kautta.'}</p> : <>
+            <p>Nykyinen kausi: <strong>{season.number} · {season.strategy ? 'Kätkö 2.0' : 'Klassinen'}</strong></p>
+            <p>Kaikki aloittavat uudesta T1-kylästä ja valitsevat sankarit uudelleen. Vanhat resurssit, rakennukset ja tuotanto jäävät arkistoon. Kortit, tähdet, pakat ja tilikulta säilyvät.</p>
+            <p>Palvelin ottaa ensin varmuuskopion. Tee vaihto raidien välissä.</p>
+            {confirming !== season.number ? (
+              <button type="button" disabled={busy || !!error} onClick={() => confirmSeason(season.number)}>Aloita uusi Kätkö 2.0 -kausi</button>
+            ) : <>
+              <label>Kirjoita <strong>VAIHDA {season.number}</strong> vahvistaaksesi vaihdon kaikille pelaajille.{' '}
+                <input aria-label="Kaudenvaihdon vahvistus" autoComplete="off" value={confirmation} onChange={e => setConfirmation(e.target.value)} />
+              </label>
+              <div className="admin-quick-bar">
+                <button type="button" onClick={() => confirmSeason(null)}>Peruuta</button>
+                <button type="button" disabled={busy || !!error || confirmation !== `VAIHDA ${season.number}`} onClick={() => void startSeason(season.number)}>Vahvista kausi {season.number + 1} kaikille</button>
+              </div>
+            </>}
+          </>}
+        </section>
+      )}
+
+      {!changing && (!info || !info.configured) && (
         <div className="boss-card" style={{ maxWidth: 780 }}>
           <h3>Kertaluonteinen käyttöönotto HP705:llä</h3>
           <p>Jotta Admin-paneeli voi päivittää HP705:n jatkossa yhdellä napilla ilman SSH:ta, aja tämä komento <strong>yhden kerran</strong> Proxmoxin <code>pirstale</code>-konsolissa (root):</p>

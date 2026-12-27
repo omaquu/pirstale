@@ -8,6 +8,7 @@ import { freeUnits43, joinUnit43, checkUnitLocks43 } from '../unitRaid43.mjs'
 import { packOffer42, purchase42, reward42, wallet, saveWallet } from './packs.mjs'
 import { addCopies42, inventory42 } from './drops.mjs'
 import { DAY, draw42 } from '../../src/katko/economy42.mjs'
+import { strategyActive43 } from './season.mjs'
 import { campaign42, season42 } from './campaign.mjs'
 import { withRaidPayout42 } from './raid.mjs'
 
@@ -205,8 +206,14 @@ export function createKatko43(db,env,{clock=Date.now,random=Math.random}={}) {
   let txNow, notices
   const views=projection(db)
   let pending=Promise.resolve()
+  // Maintenance uses the same queue, but takes its backup outside a transaction.
+  function exclusive(operation) {
+    const task=pending.then(operation)
+    pending=task.catch(()=>{})
+    return task
+  }
   function transaction(operation) {
-    const task=pending.then(async()=>{
+    return exclusive(async()=>{
       db.exec('BEGIN IMMEDIATE')
       try {
         notices=[]
@@ -221,8 +228,6 @@ export function createKatko43(db,env,{clock=Date.now,random=Math.random}={}) {
         throw error
       } finally {txNow=undefined; notices=undefined}
     })
-    pending=task.catch(()=>{})
-    return task
   }
   function wrap(engine) {
     async function handleRequest(req) {
@@ -231,7 +236,7 @@ export function createKatko43(db,env,{clock=Date.now,random=Math.random}={}) {
           const {query,input,actorProfile}=req
           if (query.has('katko43')) {
             require43(enabled,503,'Kätkö ei ole käytössä.')
-            const body=await command(db,engine,req,now,epoch,env.PIRSTALE_KATKO2==='1')
+            const body=await command(db,engine,req,now,epoch,strategyActive43(db,env))
             checkUnitLocks43(db,actorProfile,body.g,now)
             return {status:200,body}
           }
@@ -263,5 +268,5 @@ export function createKatko43(db,env,{clock=Date.now,random=Math.random}={}) {
     return {handleRequest,reconcile:now=>transaction(()=>engine.reconcile(now)),
       getPublicState:()=>transaction(()=>engine.getPublicState())}
   }
-  return {...views,wrap,afterCommit:send=>notices.push(send)}
+  return {...views,wrap,exclusive,afterCommit:send=>notices.push(send)}
 }

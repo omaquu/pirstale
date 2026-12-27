@@ -190,6 +190,22 @@ function heroEquippedCount(draft?: PracticeTable['ownDraft']) {
   return (draft.weapon ? 1 : 0) + Object.values(draft.parts ?? {}).filter(Boolean).length
 }
 
+// Stock groups by print; ownership, equipment and the sale always refer to a physical ID.
+function groupSellHeroes(heroes: PracticeTable['heroes']) {
+  const stacks = new Map<string, NonNullable<PracticeTable['heroes']>>()
+  const seen = new Set<string>()
+  for (const row of heroes ?? []) {
+    const { id, name, tier } = row.hero
+    if (seen.has(id)) continue
+    seen.add(id)
+    const key = `hero:${name}:${tier}`
+    const stack = stacks.get(key)
+    if (stack) stack.push(row)
+    else stacks.set(key, [row])
+  }
+  return stacks
+}
+
 function buildHeroCopyCounts(heroes: PracticeTable['heroes']) {
   const counts = new Map<string, number>()
   for (const row of heroes ?? []) {
@@ -308,7 +324,7 @@ export function MerchantExchange({
     merchantStockCounts[stockKey] ?? (stockKeySet.has(stockKey) ? 1 : 0)
   )
   const itemTierOf = (id: string) => itemTier(id).tier
-  const heroCounts = buildHeroCopyCounts(heroes)
+  const [selectedCopies, setSelectedCopies] = useState<Record<string, string>>({})
   const offers = mode === 'buy'
     ? cards.map((card) => ({
       ...card,
@@ -321,9 +337,10 @@ export function MerchantExchange({
       reducedBuyback: false,
     }))
     : [
-      ...(heroes ?? []).map((row) => {
+      ...Array.from(groupSellHeroes(heroes), ([stockKey, copies]) => {
+        const index = Math.max(0, copies.findIndex(({ hero }) => hero.id === selectedCopies[stockKey]))
+        const row = copies[index]!
         const extra = row as typeof row & { merchantResold?: boolean; merchantPaidCents?: number }
-        const stockKey = `hero:${row.hero.name}:${row.hero.tier}`
         const stockCount = stockCountOf(stockKey)
         const duplicateInStock = stockCount > 0
         const resold = Boolean(extra.merchantResold)
@@ -348,7 +365,8 @@ export function MerchantExchange({
           discount: 0,
           fromPlayer: false,
           rotatingStock: false,
-          copyCount: heroCounts.get(`${row.hero.name}:${row.hero.tier}`) ?? 1,
+          copyCount: copies.length,
+          heroStack: { stockKey, copies, index },
           upgradeLevel: heroUpgradeLevel(row.hero),
           equippedCount: heroEquippedCount(row.draft),
           stockCount,
@@ -437,7 +455,7 @@ export function MerchantExchange({
       )}
       {mode === 'sell' && (
         <p className="merchant-anti-arb-hint">
-          Mirella maksaa heti kullassa ja huomioi korttien päivitykset sekä kiinnitetyt aseet ja varusteet. Hinta joustaa sen mukaan, kuinka paljon vastaavaa korttia puodissa jo on.
+          Valitse pinosta nuolilla myytävä sankari. Myyt vain näkyvän kortin varusteineen. Hintaan vaikuttavat päivitykset, varusteet ja Mirellan varasto.
         </p>
       )}
       {!offers.length && (
@@ -450,8 +468,15 @@ export function MerchantExchange({
           const upLvl = offer.upgradeLevel ?? 0
           const eqCount = offer.equippedCount ?? 0
           const supply = offer.stockCount ?? 0
+          const stack = 'heroStack' in offer ? offer.heroStack : undefined
+          function changeCopy(step: number) {
+            if (!stack || blocked) return
+            const { copies, index, stockKey } = stack
+            const next = copies[(index + step + copies.length) % copies.length]!
+            setSelectedCopies((prev) => ({ ...prev, [stockKey]: next.hero.id }))
+          }
           return (
-            <article key={offer.id} className={`exchange-item-card${hasDiscount ? ' is-discounted' : ''}`}>
+            <article key={stack?.stockKey ?? offer.id} className={`exchange-item-card${hasDiscount ? ' is-discounted' : ''}`}>
               <div className="exchange-card-badges">
                 {mode === 'buy' && 'mirellaDiscountApplied' in offer && offer.mirellaDiscountApplied && (
                   <span className="exchange-pill is-vip" title="Mirellan kauppiaankruunu antaa −15 % lisäalennuksen">👑 Kruunu −15 %</span>
@@ -485,7 +510,7 @@ export function MerchantExchange({
               </div>
               <div className="exchange-card-wrap">
                 {offer.draft
-                  ? <MiniHeroCard card={assembleCard(offer.draft, offer.condition)} active={false} disabled={false} />
+                  ? <MiniHeroCard key={offer.heroId} card={assembleCard(offer.draft, offer.condition)} active={false} disabled={false} />
                   : item && (
                     <div className="collectible item-card" {...equipmentCardPrint(item)}>
                       <EquipmentCardFace
@@ -496,6 +521,13 @@ export function MerchantExchange({
                     </div>
                   )}
               </div>
+              {stack && offer.copyCount > 1 && (
+                <div className="exchange-copy-picker" role="group" aria-label="Myytävä kappale">
+                  <button type="button" disabled={blocked} aria-label="Edellinen kappale" onClick={() => changeCopy(-1)}>‹</button>
+                  <span aria-live="polite">Kortti {stack.index + 1} / {offer.copyCount}</span>
+                  <button type="button" disabled={blocked} aria-label="Seuraava kappale" onClick={() => changeCopy(1)}>›</button>
+                </div>
+              )}
               <button
                 type="button"
                 className="coin-action exchange-action-btn"

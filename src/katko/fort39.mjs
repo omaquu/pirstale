@@ -1,3 +1,4 @@
+import {cover49} from './siege39.mjs';
 import { keepName45 } from './plant.mjs';
 import { hash, yield39 } from './land.mjs';
 
@@ -30,6 +31,10 @@ export const wallLevels39 = [
   { name: 'Kivimuuri', minutes: 360, cost: { ore: 18, ingots: 6, shards: 4 } },
   { name: 'Tornimuuri', minutes: 720, cost: { ore: 30, ingots: 12, crystal: 3 } },
 ];
+export function wallSummary49(g){
+  const n=g.walls??0;
+  return `${wallLevels39[n-1]?.name??'Ei muuria'} · +${cover49(n)} kilpeä / ryhmä · Torjunta +${2*n}`;
+}
 export function wallPlan39(g) {
   const level = g.walls ?? 0,
     next = wallLevels39[level];

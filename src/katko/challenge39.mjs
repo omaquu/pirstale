@@ -1,3 +1,4 @@
+import {siegeDetail51} from './siege51View.mjs';
 import { wallShield39 } from './siege39.mjs';
 import { gold, light, mint, mute } from './ink35.mjs';
 import { leaders } from './combat.mjs';
@@ -32,7 +33,7 @@ export function challenge39(s, u, op) {
   const sum = (units) => units.reduce((a, b) => a + b.deployed, 0);
   const tied = g.pending?.some((d) => d.hero === g.leader);
   const ready = !!field && !tied,
-    detail = siteLabel39(g, p) + (f?.walls ? ` · Kilpi +${wallShield39(f.walls)} / ryhmä` : '');
+    detail = f?.engines51 ? siegeDetail51(field) : f?.cover!=null ? (f.breach!=null?'Katapultti avaa aukon':'Muuri T'+f.walls+' · Vain portti')+` · +${f.cover} kilpeä / ryhmä` : siteLabel39(g, p) + (f?.walls ? ` · Kilpi +${wallShield39(f.walls)} / ryhmä` : '');
   s.areas.length = 0;
   s.hover37 = null;
   hit(0, 0, W, H, '', () => {});
@@ -45,6 +46,7 @@ export function challenge39(s, u, op) {
     c.fill();
   }
   c.restore();
+  if(s.layout53)s.layout53.dialog={x,y,w,h};
   logFrame(u, x, y, w, h);
   const heading = f ? 'LINNAN PIIRITYS' : op.title === 'Valloita' ? 'ALUEEN VALTAUS' : 'KOHTAAMINEN';
   txt(heading, mid, y + 21, 13, gold, 'center', w - 50, true);

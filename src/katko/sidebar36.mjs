@@ -1,3 +1,4 @@
+import {panel53,offset53} from './layout53.mjs';
 import { image, ink, surface } from './ink35.mjs';
 import { reserve42 } from './roster42.mjs';
 import { cards } from './combat.mjs';
@@ -8,6 +9,7 @@ import { icon, resource } from './ornament36.mjs';
 import { houseArt36, townPlate40 } from './town35.mjs';
 import { compass } from './sidebar36-map.mjs';
 import { rail44 } from './sidebar36-data.mjs';
+import { mapHud46, chart46, paintDay51 } from './mapHud46.mjs';
 
 // The hosted HUD also boots on a resumed battle, before the first map draw.
 if(globalThis.document?.querySelector?.('meta[name=katko43]'))registerCommanderFx43();
@@ -72,10 +74,12 @@ function pointer(s,u,layer,left,scale) {
 }
 function preview({c,s,u,preview},left) {
   if (!preview) return;
-  const {id,hero}=s.hover37, gap=Math.min(14,left*.04,u.H*.03);
-  const w=Math.floor(Math.min(512,(u.H-gap*2)*512/720,left-gap*2));
+  const shift=offset53(s,'sidebar').dx;
+  const right=-shift>left+shift, space=right?-shift:left+shift;
+  const {id,hero}=s.hover37, gap=Math.min(14,space*.04,u.H*.03);
+  const w=Math.floor(Math.min(512,(u.H-gap*2)*512/720,space-gap*2));
   if (w<1) return;
-  const h=w*720/512, x=left-gap-w, y=Math.max(gap,Math.min(preview.y-h/2,u.H-gap-h));
+  const h=w*720/512, x=right?u.W+gap:left-gap-w, y=Math.max(gap,Math.min(preview.y-h/2,u.H-gap-h));
   c.save();
   c.shadowBlur=22*Math.abs(c.getTransform().a); c.shadowColor='#080514ed';
   box(c,x,y,w,h,'#120d19',null,0,w*.052);
@@ -193,14 +197,30 @@ function emblem(c,id,x,y,color) {
   c.save(); c.translate(x,y); const p=new Path2D(paths[id]);
   c.lineWidth=1.6; c.strokeStyle='#150c18'; c.stroke(p); c.fillStyle=color; c.fill(p,'evenodd');c.restore();
 }
-// This is the only changing number during travel. Paint it directly into the
-// HUD, not the cached print, and use the selected scout's own allowance.
+// Movement and the day clock are live; neither belongs in the cached print.
 function drawMeter(s,u,meter){
   const {c}=u,{active,max,move,info,font,pad,inner}=meter;
   const ap=active&&s.walk?Math.max(0,s.walk.ap-s.walk.spent):meter.ap;
   if(move!=null){
-    label(c,`${active?'':'Valitse '}${ap} / ${max} LP`,pad+inner/2,move+info*.35,font,inner,mint);
-    u.bar(pad,move+info*.69,inner,ap/max);
+    if(s.g.strategy46){
+      const wide=inner>=138,mid=move+info*.35;
+      if(wide){
+        icon(c,'compass',pad+font*.7,mid,font*1.24,gilt);
+        label(c,'Keskitä',pad+font*1.7+inner*.14,mid,font*.94,inner*.28,gilt);
+      }
+      const value=String(ap).replace('.',',');
+      label(c,`${value} / ${max} LP`,pad+inner*(wide?.745:.5),mid,font*1.05,inner*(wide?.49:1),mint);
+      const y=move+info*.64,h=Math.max(5,info*.2);
+      box(c,pad,y,inner,h,'#120805',gradient(c,y,h,metal),1.3,2);
+      // One notch per point; fill continuously so roads can cost half a notch.
+      if(ap>0)box(c,pad+1,y+1,(inner-2)*Math.min(ap/max,1),h-2,
+        gradient(c,y,h,['#edffb9','#90db9a','#278463']),null,0,1);
+      c.fillStyle='#160812b3';
+      for(let i=1;i<max;i++)c.fillRect(pad+.5+(inner-2)*i/max,y+1,1,h-2);
+    }else{
+      label(c,`${active?'':'Valitse '}${ap} / ${max} LP`,pad+inner/2,move+info*.35,font,inner,mint);
+      u.bar(pad,move+info*.69,inner,ap/max);
+    }
   }else{
     const title=active?'Liike':'Valitse',text=`${title}   ${ap} / ${max} LP`;
     icon(c,active?'compass':'sword',41,766,38,mint);
@@ -260,12 +280,17 @@ function ranks({s,view:{guard,scout}}) {
     {title:'Reservi',units:reserve,color:lilac}
   ];
 }
-function troop({c,s,u,hit},{i,n},row,x,y,w,h,font){
+function troop({c,s,u,hit},{i,n,rank},row,x,y,w,h,font){
   const name=cards[i].name;
   hit(x,y,w,h,row.title+' · '+name,()=>s.open('card',i),{id:i,hero:false});
   const d=Math.min(font,h*.44,w*.49), cw=Math.min(w,d*2.15), ch=d*1.25;
   c.save();box(c,x,y,w,h,'#16111b');c.clip();
   u.sprite(i,x,y,w,h,true);
+  if(rank>1){
+    const stars='★'.repeat(rank),span=Math.min(w,d*rank+5);
+    box(c,x,y,span,ch,'#1c0c06eb','#dea853',1,3);
+    label(c,stars,x+span/2,y+ch/2,d*.94,span-3,'#ffde87');
+  }
   box(c,x+w-cw,y+h-ch,cw,ch,'#100b15ee',row.color,1,4);
   label(c,'×'+n,x+w-cw/2,y+h-ch/2,d,cw-2,row.color);
   c.restore();border(c,x,y,w,h);
@@ -353,9 +378,13 @@ function compact(ui,w,H,top,mapWidth,rows) {
 function stamp(s,w,H,a,d){
   const {g}=s;
   const parts=[w,H,a,d,g.seed,g.home,g.day,g.people,g.level.castle,g.walls,g.leader,g.ready,
-    s.railCity44,s.pages44];
+    s.railCity44,s.pages44,g.strategy46?.started];
   for(const p of g.posts42){
     parts.push(p.id,g.owners[p.id],g.strongholds43?.[p.id],p.ward43,p.work43?.end);
+    if(g.strategy46 && p.scout===g.leader){
+      parts.push(p.scoutSlots45,g.strategy46.catapults);
+      for(const i of g.army)parts.push(p.scoutRanks46?.[i]);
+    }
     for(const id of [p.guard,p.scout]){
       const hero=hero43(g,id);
       parts.push(id,hero?.instance,hero?.id);
@@ -384,45 +413,57 @@ function printRail(s,u,w,scale,top,mapWidth,full) {
   const view=rail44(g,s.railCity44),px=Math.ceil(w*a),py=Math.ceil(H*d);
   const canvas=prev?.canvas.width===px && prev.canvas.height===py?prev.canvas:surface(px,py);
   const local=ink(canvas,{}),ui=layout(s,local,view),{c}=ui;
-  const rows=ranks(ui);
-  c.setTransform(px/432,0,0,py/H,0,0);
-  c.imageSmoothingQuality='high';
-  backing(c,432,H);
-  c.setTransform(px/w*scale,0,0,py/H*scale,0,0);
-  if(full){
-    city(ui);
-    c.fillStyle='#bd985666';c.fillRect(216,467,1,253);
-    heroTile(ui,view.guard,18,456,192,273,21);
-    heroTile(ui,view.scout,222,456,192,273,21);
-    movement(ui);
-    rows.forEach((r,j)=>rank(ui,r,j,17,869+j*79,398,79,19));
-    calendar(ui);
-  }else compact(ui,w,H,top,mapWidth,rows);
   const keys=['sidebar36-frame','resources36'];
+  c.imageSmoothingQuality='high';
+  if(g.strategy46){
+    c.setTransform(px/w,0,0,py/H,0,0);
+    mapHud46(ui,w,H,{cityStatus,visit,stepCity,troop,emblem});
+    keys.push('fort42walnut','table42');
+  }else{
+    const rows=ranks(ui);
+    c.setTransform(px/432,0,0,py/H,0,0);
+    backing(c,432,H);
+    c.setTransform(px/w*scale,0,0,py/H*scale,0,0);
+    if(full){
+      city(ui);
+      c.fillStyle='#bd985666';c.fillRect(216,467,1,253);
+      heroTile(ui,view.guard,18,456,192,273,21);
+      heroTile(ui,view.scout,222,456,192,273,21);
+      movement(ui);
+      rows.forEach((r,j)=>rank(ui,r,j,17,869+j*79,398,79,19));
+      calendar(ui);
+    }else compact(ui,w,H,top,mapWidth,rows);
+  }
   for(const {card} of ui.hits)if(card){
     const leader=card.hero&&hero43(g,card.id);
     keys.push(leader?leader.art42??leader.id:card.id);
   }
   const loaded=keys.every(k=>!ART[k]||image(k));
-  const layer={key,g,seed:g.seed,leader:g.leader,canvas,hits:ui.hits,meter:ui.meter,loaded};
+  const layer={key,g,seed:g.seed,leader:g.leader,canvas,hits:ui.hits,meter:ui.meter,watch:ui.watch,loaded};
   prints.set(s,layer);
   return layer;
 }
 export function sidebar(s,u) {
   const {W,H,c}=u, w=sidebarWidth(W,H), left=W-w, full=fullRail(W,H);
-  const scale=full?w/432:1, mapWidth=!full && w>H*.415?Math.floor(w*.5):w;
+  const scale=full&&!s.g.strategy46?w/432:1, mapWidth=!full && w>H*.415?Math.floor(w*.5):w;
   const mapScale=full?scale*.84:Math.min(mapWidth/432,H/1640);
   s.sideOpen=false;s.hover37=null;
-  u.hit(left,0,w,H,'',()=>{});
-  const layer=printRail(s,u,w,scale,342*mapScale,mapWidth,full);
-  c.save();c.beginPath();c.rect(left,0,w,H);c.clip();
-  c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';
-  c.drawImage(layer.canvas,left,0,w,H);
-  compass(s,u,left+mapWidth/2,177*mapScale,mapScale,mapWidth);
-  if(layer.meter){
-    c.translate(left,0);c.scale(scale,scale);
-    drawMeter(s,u,layer.meter);
-  }
-  c.restore();
-  pointer(s,u,layer,left,scale);
+  panel53(s,u,'sidebar','Retkikunta',{x:left,y:0,w,h:H},()=>{
+    u.hit(left,0,w,H,'',()=>{});
+    const layer=printRail(s,u,w,scale,342*mapScale,mapWidth,full);
+    c.save();c.beginPath();c.rect(left,0,w,H);c.clip();
+    c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';
+    c.drawImage(layer.canvas,left,0,w,H);
+    if(s.g.strategy46){
+      const {size,width,pad}=chart46(w,H);
+      compass(s,u,left+width/2,size/2+pad,size/328,width);
+    }else compass(s,u,left+mapWidth/2,177*mapScale,mapScale,mapWidth);
+    if(layer.meter || layer.watch){
+      c.translate(left,0);c.scale(scale,scale);
+      if(layer.meter)drawMeter(s,u,layer.meter);
+      if(layer.watch)paintDay51(s,u,layer.watch);
+    }
+    c.restore();
+    pointer(s,u,layer,left,scale);
+  });
 }

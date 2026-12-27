@@ -1,6 +1,6 @@
 import {takePost42,losePost42} from './roster42.mjs';
 import {station37,adjacent37} from './nav37.mjs';
-import {around, coords, hash, journey, site, isMine,yield39} from './land.mjs';
+import {around, coords, hash, journey, site, isMine,yield39,MAP51} from './land.mjs';
 import {canFight} from './recruit.mjs';
 import {known,perceives} from './vision.mjs';
 import {heroList, refuge} from './expedition.mjs';
@@ -63,7 +63,10 @@ export function initRivals(g,starts=[]) {
     for (const p of starts) if (p.kind === 'fort') spawn(g,p.id,p);
     if (g.at !== home) frontier(g, g.at);
     const [hx,hy] = coords(home);
-    for (const side of [-1, 1]) {
+    if (g.seed>=MAP51) {
+      // Keep clearance guarantees these two southern aprons are free.
+      for(const p of starts)if(p.kind==='fort')spawn(g,`${p.x},${p.y+2}`);
+    } else for (const side of [-1, 1]) {
       let x = hx + side * (3 + Math.floor(hash(side, 0, g.seed ^ 629) * 5));
       // One real band within reach of the demo gate, not a decorative marker.
       const near = g.nav37 && g.demoOffset!=null && side===1 && hx===0 && hy===0;
@@ -174,7 +177,8 @@ function orderRaid(g) {
     if (u.nextRaid > g.day || held(g,u.target)) continue;
     for (const id of holdings) {
       const d = distance(id,u.home);
-      if (d > 20) continue;
+      // Long orders still use one bounded path37 leg per day, never a world scan.
+      if (d > 20 && g.seed < MAP51) continue;
       const score = d + (u.id.startsWith('band:') ? 4 : 0) + hash(...coords(u.home),g.seed ^ g.day);
       if (score < best) {
         best = score;

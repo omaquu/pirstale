@@ -1,3 +1,4 @@
+import {fallen51} from './revival51-state.mjs';
 import {release42,post42} from './roster42.mjs';
 import {station37} from './nav37.mjs';
 import { budget } from './travel35.mjs';
@@ -66,7 +67,7 @@ export function mobilize(g) {
 export function heroList(g) {
   if(g.realm42 && g.lost)return [];
   return [current(g), ...parties(g)]
-    .filter(h => !h.paused)
+    .filter(h => !h.paused && !(g.strategy46&&fallen51(g,h.index)))
     .map(({ index, at, ap }) => ({ index, at, ap }))
     .sort((a, b) => a.index - b.index);
 }

@@ -1,3 +1,4 @@
+import {panel53} from './layout53.mjs';
 import { items } from './data.mjs';
 import { amethyst as stone, image, light, gold, mint, mute } from './ink35.mjs';
 const resourceIds = Object.keys(items);
@@ -94,6 +95,54 @@ export function frame(u, x, y, w, h) {
       stone(c, X, Y, 3.8);
     }
 }
+// The strategy rail and its floating toolbar use the same walnut and brass.
+export function walnut46(c,x,y,w,h) {
+  const grain=image('fort42walnut');
+  c.save();c.translate(x,y);
+  c.fillStyle='#522421';c.fillRect(0,0,w,h);
+  if(grain){
+    const high=h>w;
+    c.save();
+    if(high){c.translate(w,0);c.rotate(Math.PI/2)}
+    const a=high?h:w,b=high?w:h;
+    c.drawImage(grain,0,0,grain.width,Math.min(grain.height,grain.width*b/a),0,0,a,b);
+    c.restore();
+  }
+  const shade=c.createLinearGradient(0,0,h>w?w:0,h>w?0:h);
+  for(const [t,col] of [[0,'#140508ef'],[.12,'#41081594'],[.42,'#670e1d72'],[.86,'#320912aa'],[1,'#0e0606ef']])shade.addColorStop(t,col);
+  c.fillStyle=shade;c.fillRect(0,0,w,h);
+  bevel(c,0,0,w,h);
+  const frame=image('table42'),d=Math.min(h>w?38:15,h*.32,w*.19);
+  if(frame)for(const i of [0,1])for(const j of [0,1]){
+    c.save();c.translate(i*w,j*h);c.scale(i?-1:1,j?-1:1);
+    c.beginPath();c.moveTo(0,0);c.lineTo(d,0);c.lineTo(d,d*.24);
+    c.quadraticCurveTo(d*.31,d*.28,d*.24,d);c.lineTo(0,d);c.clip();
+    c.drawImage(frame,0,0,116,116,0,0,d,d);c.restore();
+  }
+  c.restore();
+}
+function strip46(s,u,W) {
+  const {c,txt,hit,H}=u;
+  const edge=W<650?4:10,h=H<510?40:W<700?46:54;
+  const barW=Math.min(490,W-edge*2),barX=edge,navY=edge;
+  panel53(s,u,'stocks','Varasto',{x:barX,y:edge,w:barW,h},()=>{
+    walnut46(c,barX,edge,barW,h);
+    hit(barX,edge,barW,h,'Varasto',()=>s.open('report'));
+    const keys=['gold','ore','crystal','food'],step=(barW-12)/keys.length;
+    for(const [i,key] of keys.entries()){
+      const x=barX+6+i*step, mid=x+step/2,compact=step<68,number=s.g.stock[key];
+      const d=Math.min(h*(compact?.52:.76),step*.46),tx=mid+(compact?0:d*.45);
+      const hot=s.mx>=x && s.mx<x+step && s.my>=edge && s.my<edge+h;
+      if(hot)s.tip=items[key]+' · '+number;
+      if(i)u.rect(Math.floor(x),edge+10,1,h-20,'#ffc07555');
+      resource(c,key,compact?mid:x+3+d/2,edge+h*(compact?.33:.5),hot?d*1.08:d);
+      if(!compact)txt(items[key],tx,edge+h*.32,12,gold,'center',step-d-6);
+      txt(number,tx,edge+h*(compact?.74:.67),compact?13:17,light,'center',step-(compact?0:d)-6,true);
+      hit(x,edge,step,h,'Tietoa · '+items[key],()=>{s.exchange40=null;s.open('resources42',key)});
+    }
+  });
+  return navY+h+6;
+}
 export function strip(s, u, width, border=u.plate) {
   const { c, txt, plate, hit } = u;
   const H = u.H,
@@ -112,6 +161,7 @@ export function strip(s, u, width, border=u.plate) {
     [s.map ? 'time' : 'crate', s.map ? 'Kohteet' : 'Tuotanto', () => s.open(s.map ? 'places' : 'production')],
     ['gear', 'Valikko', () => s.open('realm')],
   ];
+  if(s.map && s.g.strategy46)return strip46(s,u,W);
   const start = edge,
     navY = fit ? (short ? 41 : 55) : 12,
     unit = Math.min(W < 650 ? (W - edge * 2) / actions.length : W * 0.065, 84),

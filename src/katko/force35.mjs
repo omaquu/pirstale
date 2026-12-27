@@ -7,6 +7,8 @@ import soldiers from './soldier35.json' with {type:'json'};
 // Keep the legacy pack pool and its seeded draw order independent of the campaign.
 export const beasts = base.map((c,id)=>({...c,id,kind:'Beast'}));
 export const campaignCards = [...beasts,...soldiers];
+// Stack stats only: never mutate the account print, commander or enemy card.
+export const rankedStat46=(value,rank=1)=>rank>1?Math.round(value*(1+(rank-1)/4)):value;
 // Legacy rules.start consumers enumerate exactly two beast series. Register the
 // expansion once for the 0.35 client or when a campaign save enters the engine.
 export let cards = beasts;

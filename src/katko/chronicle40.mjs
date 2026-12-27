@@ -162,7 +162,10 @@ export const chapters43 = [
 // an existing book's numeric cursor, even when its path is also 43.
 const enlistment43 = chapters43.filter(q => q.id !== 'pack');
 enlistment43.splice(enlistment43.findIndex(q => q.id === 'ride') + 1, 0, chapters43.find(q => q.id === 'pack'));
-export const chaptersFor = g => g.chronicle?.path === 43
+// Only a fresh strategy book uses this order; legacy reward cursors are positional.
+const firstSteps46 = ['recruit','reserve','rows','ride','pack','dock','smelt','freight','mine','castle','keep','care','frontier'];
+const route46 = firstSteps46.map(id => enlistment43.find(q => q.id===id));
+export const chaptersFor = g => g.strategy46?.newBook ? route46 : g.chronicle?.path === 43
   ? (g.recruit43 ? enlistment43 : chapters43) : g.realm42 ? chapters42 : chapters40;
 export function newPath43(g) {
   const book = g.chronicle;
@@ -199,6 +202,7 @@ function register43(g, k) {
   // already-opened reward must never be confused. Map chests are single-use.
   if (!d.pack && (k === 'supply42' || (k === 'travel' &&
       g.treasures.some(id => site(...coords(id), g.seed)?.kind === 'chest')))) d.pack = true;
+  if (g.strategy46 && k === 'hire46') d.recruit = true;
   if (k === 'recruit' && !d.recruit) book.firstDue ??= g.drills[0].next;
   if (book.firstDue <= g.last && !(g.drills[0]?.next <= book.firstDue)) {
     d.recruit = true;

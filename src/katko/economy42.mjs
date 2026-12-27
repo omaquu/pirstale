@@ -9,6 +9,10 @@ export function startTerms42(g,now,number=1){
  g.soldierPacks=g.demoOffset!=null?3:1;
  g.terms42={number,ends:null,started:now,charged:now,fraction:0,unpaid:0,paid:0,chest:now+rules.chestHours*HOUR,shop:0,forge:0,dropSeed:(g.packSeed^0xd83fab1)>>>0};
 }
+export function nextRent42(g,castles){
+ const rate=(castles-1)*rules.rentPerDay;
+ return rate>0 ? g.terms42.charged+Math.ceil((DAY-g.terms42.fraction)/rate) : Infinity;
+}
 // Integrate castle-time, not a balance sampled once on login. A lost castle
 // stops accruing immediately. Unpaid upkeep is settled from future copper only.
 export function charge42(g,now,castles){
@@ -20,7 +24,8 @@ export function charge42(g,now,castles){
  if(paid)pay(g,{gold:paid});a.unpaid=due-paid;a.paid+=paid;
 }
 export function limit42(g,to){
- if(!g.terms42||g.demoOffset!=null)return '';
+ // Strategy tiers already require the full elapsed construction time.
+ if(g.strategy46||!g.terms42||g.demoOffset!=null)return '';
  const left=g.terms42.started+rules.tierHours[to]*HOUR-g.last;
  return left>0?'T'+to+' avautuu: '+remaining(left):'';
 }

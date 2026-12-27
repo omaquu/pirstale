@@ -17,7 +17,14 @@ export function noise(x, y, s) {
 export function height(x, y, seed = 0) {
   const rough = noise(x * 0.28, y * 0.28, seed ^ 45) * 0.13 + noise(x * 0.79, y * 0.79, seed ^ 67) * 0.055 + noise(x * 2.7, y * 2.7, seed ^ 103) * 0.026;
   let continent = noise(x / 27, y / 25, seed ^ 21) * 0.64 + noise(x / 10, y / 11, seed ^ 19) * 0.36 + 0.14;
-  if(seed>=4294967296){const home=startSites(seed)[0],r=Math.max(Math.abs(x-home.x),Math.abs(y-home.y));return Math.max(continent+rough,.20+.34*noise(x/5,y/5,seed^56)*.32-.16*Math.max(0,r-9))}
+  if(seed>=4294967296){
+    const starts=startSites(seed),home=starts[0];
+    const distance=p=>Math.max(Math.abs(x-p.x),Math.abs(y-p.y));
+    let shore=distance(home)-9;
+    // The two outlying garrisons and their patrols need dry ground as well.
+    if(seed>=MAP51)shore=Math.min(shore,distance(starts[4])-4,distance(starts[5])-4);
+    return Math.max(continent+rough,.20+.34*noise(x/5,y/5,seed^56)*.32-.16*Math.max(0,shore));
+  }
   // A temperate cape at spawn, smoothly blended into the unbounded archipelago.
   const t = Math.max(0, Math.min(1, (Math.max(Math.abs(x) * 0.68, Math.abs(y)) - 9) / 9));
   let cape = Math.min(0.59, (x + 12.3) * 0.153, (7.55 - y + 0.16 * x) * 0.18) + noise(x / 5, y / 5, seed ^ 3) * 0.2;
@@ -85,6 +92,10 @@ const origin = fixed.map((t) => landmark(...t));
 // 33rd bit separates campaign geography from every saved uint32 classic map.
 export const MAP37 = 2 ** 33;
 export const MAP39 = 2 ** 34;
+export const MAP51 = 2 ** 35;
+// Even if every single diagonal is a road: 18 LP/day, half LP per cell.
+// Extra room covers both gates, patrol starts and adjacent interaction.
+const frontierRadius=28*18*2+16;
 const worlds=new Map();
 const keep37 = kind => kind === 'castle' || kind === 'fort';
 function fits37(points,x,y,kind){
@@ -121,11 +132,24 @@ function starts37(seed){
   }
   return points;
 }
+function starts51(seed){
+  // Keep the entire neutral layout, including the original site order.
+  const points=starts37(seed-MAP51+MAP39),home=points[0];
+  const vertical=hash(home.x,home.y,seed^472)<.5;
+  for(const [i,p] of points.entries())if(p.kind==='fort'){
+    const side=i===4?-1:1;
+    const far=side*(frontierRadius+Math.floor(hash(i,31,seed)*64));
+    const offset=Math.floor(hash(i,37,seed)*1025)-512;
+    const x=home.x+(vertical?offset:far),y=home.y+(vertical?far:offset);
+    points[i]={...p,x,y,id:`${x},${y}`};
+  }
+  return points;
+}
 export function startSites(seed){
  if(seed<4294967296)return origin;
  if(worlds.has(seed))return worlds.get(seed);
  if(seed>=MAP37){
-   const points=starts37(seed);
+   const points=seed>=MAP51?starts51(seed):starts37(seed);
    if(worlds.size>24)worlds.clear();worlds.set(seed,points);return points;
  }
  const a=35+Math.floor(hash(73,24,seed)*650)*(hash(12,13,seed)>.5?1:-1),b=35+Math.floor(hash(97,64,seed)*650)*(hash(4,8,seed)>.5?1:-1);
@@ -148,6 +172,8 @@ function place(a, b, seed) {
   const n=modern?(keep37(kind)?2:5):4, pad=modern?(keep37(kind)?3:2):1;
   const x=a*stride+pad+Math.floor(hash(a,b,seed^13)*n);
   const y=b*stride+pad+Math.floor(hash(a,b,seed^79)*n);
+  // A scout must not activate a new enemy garrison beside the starting gate.
+  if(seed>=MAP51 && kind==='fort' && Math.max(Math.abs(x-origin[0].x),Math.abs(y-origin[0].y))<frontierRadius)kind='town';
   if(modern ? !fits37(origin,x,y,kind) : origin.some(p=>Math.max(Math.abs(p.x-x),Math.abs(p.y-y))<3))return;
   if (height(x, y, seed) < 0.04) {
     if ((a % 2 !== 0 || b % 2 !== 0) && hash(a, b, seed ^ 28) < 0.7) return;
@@ -187,6 +213,9 @@ export function route(from, to, option = 0, worldSeed = 0, stepCost = costAt, na
     dist = (x, y) => Math.max(Math.abs(tx - x), Math.abs(ty - y));
   if (dist(sx, sy) > 48 || `${tx},${ty}` !== to) return [];
   const stopShort = nav && !nav.goals.includes(to) ? 1 : 0;
+  // Index buckets in minimum step units. A* must not overestimate a road,
+  // and a fractional LP is not an integer array index. Keep public n in LP.
+  const step = nav?.minStep ?? 1;
   const queue = [[{ x: sx, y: sy, id: from, n: 0 }]],
     costs = new Map([[from, 0]]);
   for (let f = 0; f < queue.length; f++) {
@@ -215,12 +244,12 @@ export function route(from, to, option = 0, worldSeed = 0, stepCost = costAt, na
         let x = p.x + dx,
           y = p.y + dy,
           id = `${x},${y}`;
-        if ((costs.get(id) ?? Infinity) <= p.n + 1) continue;
+        if ((costs.get(id) ?? Infinity) <= p.n + step) continue;
         if (nav && !nav.open(p,x,y,id)) continue;
         const n = p.n + stepCost(x, y, seed);
         if ((costs.get(id) ?? Infinity) <= n) continue;
         costs.set(id, n);
-        const value = n + (astar ? Math.max(0,dist(x,y)-stopShort) : 0);
+        const value = n / step + (astar ? Math.max(0,dist(x,y)-stopShort) : 0);
         (queue[value] ??= []).push({ x, y, id, n, prev: p });
       }
     }

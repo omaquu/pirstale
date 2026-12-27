@@ -19,9 +19,9 @@ function bridge43(body){
  });
 }
 import {leaders} from './pirstale.mjs';
-let season;
+let season,strategyMode51=false;
 export async function liveSend43(cmd){
- const body=cmd.k==='enlist43'?{op:'enlist',args:{action:crypto.randomUUID(),season,guardId:cmd.a,scoutId:cmd.b}}:request42(cmd);
+ const body=cmd.k==='enlist43'?{op:'enlist',args:{action:crypto.randomUUID(),season,guardId:cmd.a,scoutId:cmd.b,...(strategyMode51?{flag51:cmd.flag51}:{})}}:request42(cmd);
  if(cmd.k==='duty'||cmd.k==='expedition'){
   const heroId=leaders[cmd.a]?.instance;
   if(!heroId)throw Error('Päivitä sankarivalinta.');
@@ -30,5 +30,6 @@ export async function liveSend43(cmd){
  const state=await bridge43(body);
  if(state?.version!=='43'||!Array.isArray(state.leaders))throw Error('Kätkön tiedot puuttuvat.');
  season=state.season;
+ if(!state.g)strategyMode51=!!state.strategyMode51;
  return acceptState43(state);
 }

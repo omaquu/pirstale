@@ -1,7 +1,9 @@
 import { campaignCards, hero43 } from './force35.mjs';
 
+// Weekly recruits are bodies, not additional album copies.
+export const eligible43=(g,i)=>g.strategy46 ? g.bag[i]>0 : g.ready[i]<g.bag[i];
 function deployed(g, h) {
-  return h.army.some(i => h.troops42?.[i] > 0 && h.troops42[i] <= g.ready?.[i] && g.ready[i] < g.bag[i]);
+  return h.army.some(i => h.troops42?.[i] > 0 && h.troops42[i] <= g.ready?.[i] && eligible43(g,i));
 }
 // Idle waves belong to the gate, never to the expedition or reserve.
 export function guarded43(g) {

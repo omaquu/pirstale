@@ -1,8 +1,12 @@
-import {commanderMoves,muster,chance,order,campaignCards as cards,beasts,enableSoldiers,hero43} from './force35.mjs';
+import {unitMoves50} from './maneuvers50.mjs';
+export {unitMoves50};
+import {cover50,altitude50} from './ground50.mjs';
+import {commanderMoves,muster,chance,order,campaignCards as cards,beasts,enableSoldiers,hero43,rankedStat46} from './force35.mjs';
+import {fieldRank46} from './rank46.mjs';
 export {cards, campaignCards, enableSoldiers} from './force35.mjs';
 export {commanderMoves};
 export {armyLimit} from './recruit.mjs';
-import {armyLimit,normalizeArmy,fieldSize,healLimit,canFight,initRoster} from './recruit.mjs';
+import {armyLimit,normalizeArmy,fieldSize,healLimit,canFight,initRoster,living} from './recruit.mjs';
 import { leaders } from './pirstale.mjs';
 export { leaders };
 export function command(g, id) {
@@ -46,7 +50,7 @@ export function equip(g, i, id) {
 export const speedOf = (u) => cards[u.type].step + (runes[u.rune]?.move ?? 0);
 export const steps = speedOf;
 
-export const count = (u) => Math.ceil(u.hp / cards[u.type].hp),
+export const count = living,
   size = fieldSize;
 export function setArmy(g, i) {
   if (g.battle || !Number.isInteger(i) || !g.bag[i] || !cards[i]) return false;
@@ -88,7 +92,8 @@ export function begin(g, practice, sideQuest=false, wave=null) {
   if (g.campaign) enableSoldiers();
   const units = [];
   const add = (side, cell, type, n) => {
-    let hp = cards[type].hp * n;
+    const rank46=!side && g.strategy46 ? fieldRank46(g,type) : null;
+    const hp=rankedStat46(cards[type].hp,rank46)*n;
     const rune = side ? null : (g.runes[type] ?? null);
     units.push({
       side,
@@ -97,6 +102,7 @@ export function begin(g, practice, sideQuest=false, wave=null) {
       hp,
       max: hp,
       deployed:n,
+      ...(rank46?{rank46}:{}),
       rune,
       shield: runes[rune]?.shield ?? 0
     });
@@ -171,14 +177,14 @@ export function moves(b, full = false) {
   if (b.command) return new Map();
   const a = active(b);
   const mode=cards[a.type].moveMode;
-  // Flying clears rocks, not ramparts. Even phasing units must dislodge a
-  // gate guard. Keep preview, AI and the authoritative walk on the same BFS.
+  // A flyer traverses a wall or guard, but still needs a free landing hex.
+  const airborne=mode==='fly' && !!b.field50;
   const gate=b.siege?.walls>0?gate39(b.siege.defender):null;
   const options=flood(
     a.cell,
     adjacent,
-    (i) => ((gate!==null || mode!=='fly') && b.blocks.includes(i)) ||
-           ((i===gate || mode==='walk') && occupied(b,i)),
+    (i) => !airborne && (((gate!==null || mode!=='fly') && b.blocks.includes(i)) ||
+           ((i===gate || i===b.siege?.breach || mode==='walk') && occupied(b,i))),
     () => false,
     full ? Infinity : b.moved ? 0 : steps(a)
   );
@@ -215,7 +221,8 @@ export function canReach(a,from,to,siege){
   if(siege?.walls && a.side!==siege.defender && card.target!=='ally'){
     const gate=gate39(siege.defender), col=gate%W, inward=siege.defender?1:-1;
     if((from%W-col)*inward<0 && (to%W-col)*inward>0)
-      return dist(from,gate)+dist(gate,to)===d;
+      return dist(from,gate)+dist(gate,to)===d ||
+        (siege.breach!=null && dist(from,siege.breach)+dist(siege.breach,to)===d);
   }
   return true;
 }
@@ -226,13 +233,13 @@ export function ai(b) {
   const potential = candidates(b,0);
   if (b.moved || !potential.length || b.command) return { to: -1 };
   const legal=moves(b),paths=moves(b,true),archer=cards[a.type].style==='bow';
-  const gate=b.siege?.walls && cards[a.type].range===1?gate39(b.siege.defender):null;
+  const gate=b.siege?.walls && !(b.field50&&cards[a.type].moveMode==='fly') && cards[a.type].range===1?gate39(b.siege.defender):null;
   // Hold just inside the arch for the first wave unless we can strike now.
   // From round two, pursue even a stationary besieger.
   const guard=gate!==null && b.round===1 && a.side===b.siege.defender;
   if(archer){
     const gap=i=>Math.min(...potential.map(t=>dist(i,t.cell)));
-    const firing=[...legal.keys()].filter(i=>gap(i)>=2&&potential.some(t=>canReach(a,i,t.cell,b.siege))).sort((i,j)=>gap(j)-gap(i));
+    const firing=[...legal.keys()].filter(i=>gap(i)>=2&&potential.some(t=>canReach(a,i,t.cell,b.siege))).sort((i,j)=>altitude50(b,j)-altitude50(b,i)||gap(j)-gap(i));
     if(firing.length)return {to:firing[0]};
   }
   for (const [cell,p] of paths)if(potential.some(u=>canReach(a,cell,u.cell,b.siege))){
@@ -252,12 +259,12 @@ export function ai(b) {
   return { to: -1 };
 }
 // FIFO commands retain the target cell for splash but never hit a defeated stack again.
-function resolve(b, a, t, human = null) {
+function resolve(b, a, t, human = null, variant = null) {
   const power = human ? 1 : count(a),
     c = human ?? cards[a.type];
   let bonus = human?.first ?? runes[a.rune]?.first ?? 0;
   let critical=human?.critical;
-  const queue = c.ops.map(([op, k]) => ({ op, k, t }));
+  const queue = (variant?.ops??c.ops).map(([op, k]) => ({op,k:op==='heal'?rankedStat46(k,a.rank46):k,t}));
   while (queue.length) {
     const { op, k, t: u } = queue.shift();
     if (!a.hp) break;
@@ -266,7 +273,7 @@ function resolve(b, a, t, human = null) {
       continue;
     }
     if (op === 'shield') {
-      const v=human?u:a;
+      const v=human||c.target==='ally'?u:a;
       if(v.hp>0){
         v.shield += power * k;
         b.events.push({ op, cell: v.cell, n: power * k });
@@ -305,7 +312,9 @@ function resolve(b, a, t, human = null) {
     if ((op === 'hit' || op === 'charge') && u.hp) {
       const mult = op === 'charge' && !b.moved ? 1 : k;
       const crit=critical;
-      const raw=Math.max(1,Math.round(c.atk*power*mult*(crit?1.5:1))+bonus-(a.weak??0));
+      const uphill=!human&&c.range<=1?0:cover50(b,a.cell,u.cell);
+      const base=Math.round(rankedStat46(c.atk,a.rank46)*power*mult*(crit?1.5:1))+bonus-(a.weak??0);
+      const raw=Math.max(1,Math.round(base*(1-uphill/100)));
       bonus=0;
       critical=false;
       if(a.weak)delete a.weak;
@@ -322,7 +331,7 @@ function resolve(b, a, t, human = null) {
       let n = Math.min(u.hp, raw - absorb);
       u.hp -= n;
       if(!b.practice&&!u.side&&u.hp>0)u.max=healLimit(u);
-      b.events.push({ op, cell: u.cell, n, absorb, from: a.cell, ...(crit?{critical:true}:{}) });
+      b.events.push({ op, cell: u.cell, n, absorb, from: a.cell, ...(uphill?{uphill}:{}), ...(crit?{critical:true}:{}) });
     }
   }
 }
@@ -349,10 +358,13 @@ function walk(b,a,route){
   a.cell=cell;
   b.moved=true;
 }
-export function act(b, to) {
+export function act(b, to, choice=0) {
   if (!b || b.result || b.command || !Number.isInteger(to)) return false;
   const a = active(b);
   if (!a?.hp) return false;
+  if(b.field50&&!Number.isInteger(choice))return false;
+  const variant=b.field50?unitMoves50(b)[choice]:null;
+  if(b.field50&&!variant)return false;
   if (to !== -1) {
     const victim = candidates(b,0).find((t) => t.cell === to);
     if (victim) {
@@ -360,7 +372,7 @@ export function act(b, to) {
       if(!route)return false;
       if(route.length)walk(b,a,route);
       else b.events=[];
-      resolve(b, a, victim);
+      resolve(b, a, victim, null, variant);
       if(cards[a.type].uses)a.used=(a.used??0)+1;
     } else {
       const route=moves(b).get(to);

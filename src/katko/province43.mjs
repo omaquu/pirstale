@@ -1,6 +1,7 @@
 import {site,coords} from './land.mjs';
 import {fort39} from './fort39.mjs';
 import {recipes} from './data.mjs';
+import {keepHours46,keepPrice46} from './economy46.mjs';
 import {HOUR,limit42} from './economy42.mjs';
 import {pay,check} from './idle.mjs';
 import config from './district43.json' with {type:'json'};
@@ -11,12 +12,16 @@ export function quote43(g,id){
  const p=site(...coords(id),g.seed),f=fort39(g,p),to=f.level+1;
  const ordinal=g.posts42.filter(t=>t.id!==g.home).indexOf(post)+1;
  const multiplier=Math.max(1,ordinal+1),tier=config.tiers[to];
- const cost=tier?Object.fromEntries(Object.entries(tier.cost).map(([k,n])=>[k,n*multiplier])):{};
+ // A district starts at a third of the capital budget before the existing
+ // distance multiplier; use the same tier deadlines as the capital.
+ const base=g.strategy46?keepPrice46(to):tier?.cost;
+ const hours=tier && g.strategy46?keepHours46(to):tier?.hours;
+ const cost=tier?Object.fromEntries(Object.entries(base).map(([k,n])=>[k,(g.strategy46?Math.ceil(n/3):n)*multiplier])):{};
  const hold=g.pending.some(q=>q.at===id);
  const missing=obj=>Object.keys(obj).some(k=>g.stock[k]<obj[k]);
  const why=id===g.home?'Kehitä päälinnassa':!tier?'Ylin taso':post.work43?'Rakenteilla':hold?'Puolusta linnaa ensin':limit42(g,to)||(missing(cost)?'Tarvikkeita puuttuu':'');
  const ward=post.ward43?'Suojavala voimassa':missing(recipes.ward43[1])?'Tarvikkeita puuttuu':'';
- return {id,post,to,name:p.name,level:f.level,multiplier,cost,hours:tier?.hours,why,ward};
+ return {id,post,to,name:p.name,level:f.level,multiplier,cost,hours,why,ward};
 }
 export function district43(g,k,id,level){
  const q=quote43(g,id);check(q,'Et hallitse linnaa.');

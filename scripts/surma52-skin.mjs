@@ -1,0 +1,11 @@
+import {readFileSync,writeFileSync} from 'node:fs';
+import {join} from 'node:path';
+import {bind35} from '../src/katko/rig42.mjs';
+import {surma52,surmaBind} from '../src/katko/surma52.mjs';
+import {sole42,packWeights42} from '../src/katko/rig42-skin.mjs';
+const file=ext=>join(process.argv[2],surmaBind+'.'+ext);
+const points=Buffer.concat(['low','high'].map(ext=>readFileSync(file(ext))));
+if(points.length!==65536*20)throw Error('Missing LOD');
+const header=Buffer.alloc(8);
+header.writeUInt16LE(44);header.writeUInt16LE(4,2);header.writeFloatLE(sole42(points,4),4);
+writeFileSync(file('bin'),Buffer.concat([header,packWeights42(bind35(surma52(),points))]));

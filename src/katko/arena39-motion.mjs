@@ -31,7 +31,9 @@ function unit39(l,v,idx,r,t,p){
     heading=turn(heading,end,smooth((p-.90)/.10));
     if(beast)motion=step42(v.type,p,step,path.length-1);
     else nod+=.072*sin(PI*step*4);
-    lift+=fly?.99*sin(PI*p):beast?0:.048*sin(PI*step*2)**2;
+    // Clear the parapet even when the wall is the first or last crossed hex.
+    const overWall=fly&&r.old.field50&&r.old.siege?.walls&&r.walk.route.some(i=>r.old.blocks.includes(i));
+    lift+=overWall?1.65*smooth(min(step,path.length-1-step)*1.5):fly?.99*sin(PI*p):beast?0:.048*sin(PI*step*2)**2;
   }else if(acting){
     const gap=hypot(target[0]-x,target[1]-z),near=gap>.01&&gap<1.35;
     if(beast)motion=strike42(v.type,p,near,r.events,r.fx?.key==='brace');
@@ -59,7 +61,10 @@ function unit39(l,v,idx,r,t,p){
     }
   }
   const scale=v.type===1?.79:[8,15,16,23].includes(v.type)?.82:1.02;
-  const [sx,sy,d]=l.project(x,z);
+  // IDOL uses lift for both camera and solar roots, including release poses.
+  const ground=l.ground?.(x,z)??0;
+  lift+=ground;
+  const [sx,sy,d]=l.project(x,z,ground);
   // The workbench already articulates the full trunk and feet. Keep the
   // board's heading and recoil, but don't pitch planted paws into the floor.
   if(beast)nod*=v.type===8||v.type===21?0:.18;

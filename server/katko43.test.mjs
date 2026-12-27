@@ -8,6 +8,7 @@ import { createRaidEngine, workshopRequest } from '../worker/workshop-api.ts'
 import { createKatko43 } from './katko43/adapter.mjs'
 import { createSqliteD1 } from './sqlite-d1.mjs'
 
+import { addCopies42 as grant46 } from './katko43/drops.mjs'
 const epoch = Date.UTC(2026, 0, 1)
 function setup(t, config = {}) {
   const db = new DatabaseSync(':memory:')
@@ -20,6 +21,7 @@ function setup(t, config = {}) {
   let now = epoch, engine
   const env = { DB:createSqliteD1(db), PLAYER_SESSION_SECRET:secret, onRaidNotice:config.onRaidNotice }
   function connect(enabled = true) {
+    env.PIRSTALE_KATKO2 = config.strategy ? '1' : '0'
     env.PIRSTALE_KATKO43 = enabled ? '1' : '0'
     env.katko43 = createKatko43(db,env,{clock:()=>now,random:config.random})
     engine = createRaidEngine(env)
@@ -692,4 +694,123 @@ test('Olemassa olevat varaukset ja kilpaileva myynti estävät kaksoiskäytön',
   const locked=db.prepare('SELECT 1 FROM katko43_locks WHERE owner=? AND hero=?').get(p.id,b)
   assert.equal(owns,Boolean(locked))
   assert.equal(owns,race[0].status==='fulfilled')
+})
+
+test('Piirityskalusto kuuluu fyysiselle retkisankarille: osto, vaihto, paluu ja kauden vaihto',async t=>{
+  const {player,db,connect}=setup(t,{strategy:true})
+  const p=await owners(player,3),[guard,scout]=p.ids
+  const s=await p.enlist(guard,scout)
+  const buy=(state,id=scout)=>turn(p,state,'catapult49',id,state.g.home)
+  await assert.rejects(buy(s,guard))
+  const equipped=await buy(s)
+  assert.equal(equipped.g.stock.gold,s.g.stock.gold-120)
+  assert.equal(equipped.g.stock.ore,s.g.stock.ore-24)
+  assert.deepEqual(equipped.g.army,s.g.army)
+  assert.deepEqual(equipped.g.bag,s.g.bag)
+  assert.deepEqual(equipped.g.strategy46.catapults,[scout])
+  connect()
+  const loaded=await p.call('sync')
+  await assert.rejects(buy(loaded))
+  const switched=await turn(p,loaded,'swap43',s.g.home)
+  assert.equal(switched.g.heroIds42[switched.g.leader],guard)
+  await assert.rejects(buy(switched))
+  const second=await buy(switched,guard)
+  assert.deepEqual(second.g.strategy46.catapults,[scout,guard])
+  advanceSeason43(db,s.season)
+  const next=await p.call('sync')
+  assert.ok(!next.g?.strategy46?.catapults?.length)
+})
+
+test('Retkipäivä vaihtuu itsestään perustamiskellolla myös palvelimen käynnistyttyä uudelleen',async t=>{
+  const {player,setTime,connect}=setup(t,{strategy:true})
+  const origin=epoch+1276543, day=86400000
+  setTime(origin)
+  const p=await owners(player,2), s=await p.enlist(...p.ids)
+  assert.ok(s.g.ap>0)
+  assert.equal(s.g.strategy46.daily47.next,origin+day)
+  await assert.rejects(turn(p,s,'endday',origin+day))
+  connect();setTime(origin+day-1)
+  const saved=await p.call('sync')
+  assert.equal(saved.g.day,1)
+  await assert.rejects(turn(p,saved,'rest'))
+  setTime(origin+day)
+  const next=await p.call('sync')
+  assert.equal(next.g.day,2)
+  assert.equal(next.g.ap,s.g.ap)
+  assert.equal(next.g.strategy46.daily47.next,origin+2*day)
+  await assert.rejects(turn(p,next,'dawn47'))
+  connect();assert.equal((await p.call('sync')).g.day,2)
+})
+
+test('Oma lippu näkyy aloituksessa ja tallentuu; tuntematon tunnus hylätään',async t=>{
+  const {player,connect}=setup(t,{strategy:true}),p=await owners(player,2)
+  const enlist=flag51=>p.call('enlist',{action:randomUUID(),season:1,guardId:p.ids[0],scoutId:p.ids[1],flag51})
+  await assert.rejects(enlist({color:-1,symbol:0}),{status:409})
+  const flag={color:1,symbol:2}, s=await enlist(flag)
+  assert.deepEqual(s.g.strategy46.flag51,flag)
+  await assert.rejects(turn(p,s,'flag51',0,9999),{status:409})
+  await turn(p,s,'flag51',2,1)
+  connect();assert.deepEqual((await p.call('sync')).g.strategy46.flag51,{color:2,symbol:1})
+})
+
+test('Kätkö 2 · server-only enlistment, atomic weekly spending and account stars survive a season', async t => {
+  const {db, player, setTime, connect} = setup(t,{strategy:true})
+  const p = await owners(player,2)
+  const s = await p.enlist(...p.ids)
+  assert.equal(s.g.strategy46?.v,1)
+  assert.deepEqual(s.g.raidLocks46,{})
+  assert.equal(Object.hasOwn(JSON.parse(db.prepare('SELECT game FROM katko42_seasons WHERE owner=?').get(p.id).game),'raidLocks46'),false)
+  assert.equal(s.g.bag[24],1)
+  assert.equal(s.g.level.castle,1)
+  await assert.rejects(turn(p,s,'hire46',24,2))
+  const foundation = await turn(p,s,'build46',0,1)
+  await assert.rejects(turn(p,foundation,'hire46',24,2))
+  setTime(epoch+20000)
+  const order = {season:s.season,rev:foundation.g.rev,action:randomUUID(),k:'hire46',a:24,b:2}
+  const hired = await p.call('turn',order)
+  assert.equal(hired.g.ready[24],2)
+  assert.equal(hired.g.bag[24],1)
+  assert.equal((await p.call('turn',order)).replay,true)
+  await assert.rejects(turn(p,hired,'recruit',24,1))
+  assert.equal((await p.call('sync')).g.ready[24],2)
+  grant46(db,p.id,24,7)
+  const raised = await turn(p,hired,'star46',24,2)
+  const master = await turn(p,raised,'star46',24,3)
+  await assert.rejects(turn(p,master,'promote46',24,'reserve'))
+  connect()
+  assert.equal((await p.call('sync')).g.strategy46.stars[24],3)
+  advanceSeason43(db,s.season)
+  const next=await p.enlist(...p.ids,s.season+1)
+  assert.equal(next.g.strategy46.stars[24],3)
+  assert.equal(next.g.ready[24],0)
+  assert.equal(next.g.level.castle,1)
+  assert.equal(next.g.bag[24],8)
+  await assert.rejects(turn(p,next,'hire46',24,1))
+})
+test('Kätkö 2 · kartalta areenaan: maasto, joukkoisku ja lataus samalla tallenteella',async t=>{
+  const {player,db,setTime,connect}=setup(t,{strategy:true})
+  const p=await owners(player,2), s=await p.enlist(...p.ids)
+  const built=await turn(p,s,'build46',0,1)
+  setTime(epoch+20000)
+  const hired=await turn(p,built,'hire46',24,6)
+  const ready=await turn(p,hired,'transfer43',[-1,1,24,0],hired.g.home)
+  const mine=startSites(ready.g.seed).find(p=>p.kind==='ore')
+  const position=station37(ready.g,mine.id)
+  db.prepare("UPDATE katko42_seasons SET game=json_set(game,'$.at',?) WHERE owner=?").run(position,p.id)
+  const opened=await turn(p,ready,'fight',mine.id)
+  assert.equal(opened.g.battle.field50.kind,'pass')
+  assert.equal(opened.g.battle.field50.heights.length,77)
+  // Pin one ordinary unit turn. Orders, revision, choices and reload all go through the public adapter.
+  const b=opened.g.battle
+  b.command=false;b.turn=b.units.findIndex(u=>u.side===0)
+  b.units[b.turn].cell=33
+  const victim=b.units.find(u=>u.side===1);victim.cell=34;victim.hp=victim.max=100
+  db.prepare("UPDATE katko42_seasons SET game=json_set(game,'$.battle',json(?)) WHERE owner=?").run(JSON.stringify(b),p.id)
+  await assert.rejects(turn(p,opened,'act',34,88),{status:409})
+  const used=await turn(p,opened,'act',34,1)
+  assert.ok(used.g.battle.events.some(e=>e.op==='shield'&&e.cell===33))
+  connect();const reloaded=await p.call('sync')
+  assert.deepEqual(reloaded.g.battle.field50,b.field50)
+  assert.deepEqual(reloaded.g.battle.events,used.g.battle.events)
+  assert.equal(reloaded.g.battle.serial,1)
 })

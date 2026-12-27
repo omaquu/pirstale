@@ -1,4 +1,5 @@
-import {campaignCards as cards,beasts,enableSoldiers} from './force35.mjs';
+import {campaignCards as cards,beasts,enableSoldiers,rankedStat46} from './force35.mjs';
+import {changeRank46} from './rank46.mjs';
 import {reserve42,force42,reinforce42,clearFallen42} from './roster42.mjs';
 import minutes from './drill.json' with {type:'json'};
 import {built} from './plant.mjs';
@@ -27,7 +28,7 @@ export function initRoster(g){
 export const duration=i=>(cards[i].tier==='Uncommon'?60:minutes[cards[i].tier])*60000;
 // Only extras can become troops. The album copy is not a recruit, even after a wipe.
 const capacity=(g,i)=>Math.max(0,(g.bag[i]??0)-(g.realm42?1:0));
-export const trained=(g,i)=>Math.min(capacity(g,i),g.ready?.[i]??(!g.realm42 && i<beasts.length?capacity(g,i):0));
+export const trained=(g,i)=>g.strategy46 ? (g.bag[i]>0?g.ready?.[i]??0:0) : Math.min(capacity(g,i),g.ready?.[i]??(!g.realm42 && i<beasts.length?capacity(g,i):0));
 export function fieldSize(g,i){
   const n=Math.min(cards[i].cap,trained(g,i));
   if(g.recruit43 && !g.troops42)return 0;
@@ -35,10 +36,11 @@ export function fieldSize(g,i){
   return Math.min(n,g.army.includes(i) ? g.troops42[i]??0 : reserve42(g,i));
 }
 export const waiting=(g,i)=>g.drills?.reduce((n,j)=>n+(j.type===i?j.n:0),0)??0;
-export const free=(g,i)=>Math.max(0,capacity(g,i)-trained(g,i)-waiting(g,i));
+export const free=(g,i)=>g.strategy46?0:Math.max(0,capacity(g,i)-trained(g,i)-waiting(g,i));
 export const canFight=g=>g.army.some(i=>fieldSize(g,i)>0);
 export const nextDue=g=>g.drills?.[0]?.next??Infinity;
 export function enqueue(g,i,n=1){
+  if(g.strategy46)throw Error('Värvää viikon erä Värvää-kirjasta.');
   if(g.battle||!built(g,'castle'))throw Error('Tarvitset valmiin Usvalinnan.');
   if(!Number.isInteger(i)||!cards[i]||!Number.isSafeInteger(n)||n<1||n>free(g,i))throw Error('Ei tarpeeksi vapaita kortteja.');
   initRoster(g);
@@ -54,7 +56,9 @@ export function finishDrills(g,now){
   while(nextDue(g)<=now){
     const j=g.drills[0];
     const done=Math.min(j.n,1+Math.floor((now-j.next)/j.step));
-    const gain=Math.min(done,Math.max(0,capacity(g,j.type)-g.ready[j.type]));
+    // Only prepaid classic orders can remain after conversion. New weekly
+    // recruits share ready[] but must not consume those queued places.
+    const gain=g.strategy46?done:Math.min(done,Math.max(0,capacity(g,j.type)-g.ready[j.type]));
     g.ready[j.type]+=gain;
     if(gain){
       // Seasonal recruits stay in the shared reserve until explicitly assigned.
@@ -66,18 +70,23 @@ export function finishDrills(g,now){
     if(!j.n)g.drills.shift();
   }
 }
-export const living=u=>Math.ceil(u.hp/cards[u.type].hp);
+const individualHP=u=>rankedStat46(cards[u.type].hp,u.rank46);
+export const living=u=>Math.ceil(u.hp/individualHP(u));
 // Healing can mend the wounded individual but cannot bring a fallen one back.
-export const healLimit=u=>Math.min(u.max,living(u)*cards[u.type].hp);
+export const healLimit=u=>Math.min(u.max,living(u)*individualHP(u));
 export function casualties(b){
   if(!b||b.practice)return [];
-  return b.units.filter(u=>!u.side).map(u=>({type:u.type,n:(u.deployed??Math.ceil(u.max/cards[u.type].hp))-living(u)})).filter(j=>j.n>0);
+  return b.units.filter(u=>!u.side).map(u=>({type:u.type,n:(u.deployed??Math.ceil(u.max/individualHP(u)))-living(u)})).filter(j=>j.n>0);
 }
 export function retire(g){
   const b=g.battle;if(!b||b.practice||b.accounted)return;
   initRoster(g);const dead=casualties(b);
   const force=g.realm42 && force42(g,b.leader);
   for(const {type,n} of dead){
+    if(g.strategy46){
+      const unit=b.units.find(u=>!u.side && u.type===type);
+      changeRank46(g,type,unit.rank46??1,-n);
+    }
     g.ready[type]=Math.max(0,g.ready[type]-n);
     if(force && force.troops42[type]){
       // A call-up may include reservists. Never charge the garrison for new

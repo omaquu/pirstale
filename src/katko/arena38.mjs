@@ -1,3 +1,5 @@
+import {panel53} from './layout53.mjs';
+import {layout50,next50,skills50,moves50} from './battleHud50.mjs';
 import {trim40} from './arena40-trim.mjs';
 import { lens39 } from './arena39-camera.mjs';
 // The combat model owns initiative, damage, movement and command eligibility.
@@ -23,6 +25,10 @@ function total(units,side,b){
 }
 // All geometry, including the spell source and hit map, is in CSS pixels.
 export function arenaLayout(W,H,replay=null,p=1,b=null,folded=false){
+  if(b?.field50){
+    const layout=layout50(W,H);
+    return Object.assign(layout,lens39(W,H,layout,replay,p,b));
+  }
   const rail=W>=430&&(H<545||W<955&&H<W*.82), portrait=!rail&&W<955;
   const desktop=!rail&&!portrait, gap=desktop?8:4;
   const head=rail?45:portrait?53:63;
@@ -64,7 +70,7 @@ export function stackLabel(u,v,x,y,w,font,color){
 }
 function header(u,l,b,units){
   const {txt,plate,rect,c}=u, {head,x,field}=l;
-  const w=min(856,field-10), mid=x+field/2, h=head-6;
+  const w=l.header50?.w??min(856,field-10), mid=l.header50?l.header50.x+w/2:x+field/2, h=head-6;
   const side=(w-min(106,w*.19))/2, small=side<216;
   plate(mid-w/2,4,w,h);
   for(const id of [0,1]){
@@ -93,7 +99,7 @@ const signs=[
  'M3 5L12 2L21 5L19 14L12 22L5 14ZM15 4L10 10L14 12L9 18',
 ];
 const paths=[];
-function ability(u,x,y,w,h,j,title,tone,valid,selected,over){
+function ability(u,x,y,w,h,j,title,tone,valid,selected,over,compact=false){
   const {c,txt}=u,small=w<200, d=min(h*.48,small?17:23), k=min(w*.065,12),mid=y+h/2;
   c.save();c.beginPath();c.moveTo(x+k,y);c.lineTo(x+w-k,y);c.lineTo(x+w,mid);
   c.lineTo(x+w-k,y+h);c.lineTo(x+k,y+h);c.lineTo(x,mid);c.closePath();
@@ -101,12 +107,18 @@ function ability(u,x,y,w,h,j,title,tone,valid,selected,over){
   fill.addColorStop(0,selected?'#895439':over&&valid?'#67476e':valid?'#44344f':'#342f39');
   fill.addColorStop(1,selected?'#441e30':valid?'#1a1025':'#1a1820');
   c.fillStyle=fill;c.fill();c.strokeStyle=selected?'#ffe098':valid?metal(c,y,h):'#716678';c.lineWidth=selected?2.3:1.55;c.stroke();
+  if(compact&&w<152){
+    const words=title.split(' '),lines=words.length>1&&h>=32?[words[0],words.slice(1).join(' ')]:[title];
+    lines.forEach((line,i)=>txt(line,x+w/2,mid+(i-(lines.length-1)/2)*14,13,valid?light:'#b9b1c0','center',w-2*k-6,true));
+    if(selected)amethyst(c,x+k,mid,3);
+    c.restore();return;
+  }
   const ix=x+k+d*.8;
   c.save();c.translate(ix-d/2,mid-d/2);c.scale(d/24,d/24);
   c.lineWidth=2;c.lineCap='round';c.lineJoin='round';c.strokeStyle=tone;
-  c.stroke(paths[j]??=new Path2D(signs[j]));c.restore();
-  const tx=ix+d*.5+(small?5:12),limit=x+w-tx-k-(selected?16:6);
-  const lines=limit<96&&h>=38?title.split(' '):[title];
+  c.stroke(paths[j%signs.length]??=new Path2D(signs[j%signs.length]));c.restore();
+  const tx=ix+d*.5+(small?5:12),limit=x+w-tx-k-(selected?(compact?22:16):6);
+  const lines=!compact&&limit<96&&h>=38?title.split(' '):[title];
   lines.forEach((line,i)=>txt(line,tx,mid+(i-(lines.length-1)/2)*15,small?min(14,h*.36):min(18,h*.37),valid?light:'#b9b1c0','left',limit,true));
   if(selected)txt('✓',x+w-k-8,mid,15,gold,'center',14);
   c.restore();
@@ -164,7 +176,7 @@ function heroPanel(s,u,l,b,can,inspect){
   });
 }
 function controls(s,u,l,b,can){
-  const {button}=u,{portrait,rail,hero,actions:{x,y,w,h}}=l;
+  const {button}=u,{portrait,hero,actions:{x,y,w,h}}=l,rail=l.rail&&!b.field50;
   const pot=s.g.stock?.potion??0,live=!b.result;
   const pair=[
     [s.auto?'Pysäytä':'Automaatti',live?()=>{s.auto=!s.auto}:null,!!s.auto],
@@ -209,7 +221,8 @@ function upcoming(s,u,l,b,visible,p,inspect){
   const tight=h<112, rows=h>=153?2:1, head=tight?17:24, footer=rows*17+9;
   const turn={...current,units:visible};
   const order=C.turnOrder38(turn,8);
-  const label=(r?.split&&p<r.split?C.cards[r.actor.type].name+' liikkuu':r?.skill)||b.result||(actor?`${C.cards[actor.type].name} × ${C.count(actor)}   ·   ${C.cards[actor.type].skill}   ·   Voima ${power(actor)}   ·   Nopeus ${C.speedOf(actor)}`:
+  const action=actor&&current.field50?moves50(current)[s.choice]?.name:null;
+  const label=(r?.split&&p<r.split?C.cards[r.actor.type].name+' liikkuu':r?.skill)||b.result||(actor?`${C.cards[actor.type].name} × ${C.count(actor)}   ·   ${action??C.cards[actor.type].skill}   ·   Voima ${power(actor)}   ·   Nopeus ${C.speedOf(actor)}`:
     `${C.leaders[b.leader].name}   ·   ${C.commanderMoves(b.leader)[s.choice].name}   ·   Valitse kohde`);
   plate(x,y,w,h);
   txt(label,mid,y+head*.59,tight?12:15,actor?.side?coral:gold,'center',w-24,true);
@@ -271,8 +284,9 @@ function preview(s,u,b,id){
 }
 export function arenaHud(s,u,l,b,visible,p,can){
   if(b.result&&!s.anim)return;
+  const readable=can||b.field50&&!s.anim&&!s.busy&&!s.auto;
   const inspect=(id,x,y,w,h,title)=>{
-    if(!can)return;
+    if(!readable)return;
     u.hit(x,y,w,h,title,()=>{details.set(b,id);s.focus=-1});
     if(inside(s,x,y,w,h)&&!s.m){
       const v=visible[id];
@@ -280,10 +294,17 @@ export function arenaHud(s,u,l,b,visible,p,can){
     }
   };
   u=trim40(u,s);
-  const shown=s.anim?.old??b, w=min(856,l.field-10);
+  const shown=s.anim?.old??b;
+  const w=l.header50?.w??min(856,l.field-10);
   const stamp=visible.map(v=>[v.type,v.side,v.hp,v.shield,capacity(v,shown)].join(',')).join('|');
-  u.cache(shown.round+'|'+stamp,l.x+(l.field-w)/2,4,w,l.head-6,tile=>header(tile,l,shown,visible));
-  heroPanel(s,u,l,b,can,inspect);controls(s,u,l,b,can);
-  upcoming(s,u,l,b,visible,p,inspect);
-  if(can&&details.has(b)&&!s.m)preview(s,u,b,details.get(b));
+  panel53(s,u,'status','Tilanne',b.field50?l.header50:null,()=>u.cache(shown.round+'|'+stamp,l.header50?.x??l.x+(l.field-w)/2,4,w,l.head-6,tile=>header(tile,l,shown,visible)));
+  if(b.field50){
+    const own=l.commanders50[0];
+    inspect(-1,own.x-own.d/2,own.y-own.d/2,own.d,own.d,'Komentaja · '+C.leaders[b.leader].name);
+  panel53(s,u,'next','Seuraava',b.field50?l.hero:null,()=>next50(u,l,{...shown,units:visible},inspect));
+  panel53(s,u,'skills','Iskut',b.field50?l.skills50:null,()=>skills50(s,u,l,shown,can,ability,inside,shown.command?baseAttack(shown):0));
+  }else heroPanel(s,u,l,b,can,inspect);
+  panel53(s,u,'actions','Komennot',b.field50?l.actions:null,()=>controls(s,u,l,b,can));
+  panel53(s,u,'turns','Vuorot',b.field50?l.queue:null,()=>upcoming(s,u,l,b,visible,p,inspect));
+  if(readable&&details.has(b)&&!s.m)preview(s,u,b,details.get(b));
 }

@@ -8,6 +8,7 @@ export function UiSettingsModal({
   onToggleMusic,
   layoutEditMode = false,
   onToggleLayoutEdit,
+  onResetLayout,
 }: {
   open: boolean
   onClose: () => void
@@ -15,6 +16,7 @@ export function UiSettingsModal({
   onToggleMusic: () => void
   layoutEditMode?: boolean
   onToggleLayoutEdit?: () => void
+  onResetLayout?: () => void
 }) {
   const settings = useUiSettings()
   const hasCustomLayout =
@@ -111,8 +113,8 @@ export function UiSettingsModal({
             <button
               type="button"
               className="ui-layout-btn"
-              disabled={!hasCustomLayout}
-              onClick={() => resetPanelOffsets()}
+              disabled={!hasCustomLayout && !onResetLayout}
+              onClick={onResetLayout ?? resetPanelOffsets}
             >
               ↺ Palauta paikat & koot
             </button>

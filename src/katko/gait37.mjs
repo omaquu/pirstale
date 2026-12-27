@@ -10,6 +10,7 @@ import {
   LinearFilter,
   LinearMipmapLinearFilter,
 } from 'three';
+import {mounted51} from './horse51.mjs';
 // One continuous inverse skin deformation, not independently translated strips.
 // Local foot centres correspond to the existing eight ride images in each livery.
 const feet = [
@@ -26,17 +27,14 @@ const fragmentShader = `
 varying vec2 v;
 uniform sampler2D skin;
 uniform vec4 anchors;
-uniform float beat,amount,clock,wind,dir;
+uniform float beat,amount,clock,wind,dir,lift;
 void main(){
  vec2 p=v*1.24-.12;
  float side=cos(dir*.78539816), front=sin(dir*.78539816);
- float lift=.006*sin(2.*clock)*(1.-amount)+amount*(.013-.013*cos(beat*2.));
  float leg=smoothstep(.706,1.,p.y);
- float turn=abs(side),pole=dir>=3.&&dir<=6.?-1.:1.;
- float edge=smoothstep(.02,.36,(p.x-.5)*pole);
- float flag=(1.-smoothstep(.15,.23,p.y))*edge;
+ float turn=abs(side);
  float cape=(1.-smoothstep(.025,.19,abs(p.y-.406)))*smoothstep(.015,.39,(.5-p.x)*side);
- p.y+=lift*(1.-leg)+wind*(.017*flag*sin(6.*clock+11.*p.x)+.013*cape*sin(4.5*clock+9.*p.x));
+ p.y+=lift*(1.-leg)+wind*.013*cape*sin(4.5*clock+9.*p.x);
  float sum=.00001;vec2 shift=vec2(0.);
  for(int i=0;i<4;i++){
    float diff=(p.x-anchors[i])/(.046+.047*turn);
@@ -59,7 +57,7 @@ function makePainter() {
     camera = new OrthographicCamera(-1, 1, 1, -1, 0, 2);
   const cache = new WeakMap(),
     uniforms = Object.fromEntries(
-      ['skin', 'anchors', 'beat', 'amount', 'clock', 'wind', 'dir'].map((k) => [k, { value: 0 }]),
+      ['skin', 'anchors', 'beat', 'amount', 'clock', 'wind', 'dir', 'lift'].map((k) => [k, { value: 0 }]),
     );
   uniforms.anchors.value = new Vector4();
   const material = new ShaderMaterial({
@@ -86,12 +84,23 @@ function makePainter() {
     uniforms.amount.value = motion ? (motion.weight ?? 1) : 0;
     uniforms.clock.value = time;
     uniforms.wind.value = wind;
+    const amount = uniforms.amount.value;
+    uniforms.lift.value = .006*Math.sin(2*time)*(1-amount) + amount*.013*(1-Math.cos(2*uniforms.beat.value));
     renderer.render(scene, camera);
     const w = (h * im.width) / im.height;
     c.drawImage(canvas, -0.62 * w, -1.12 * h, 1.24 * w, 1.24 * h);
+    return uniforms.lift.value;
   };
 }
-export function horse(...args) {
-  painter ??= makePainter();
-  painter(...args);
+export function horse(c, im, h, time, motion, wind, dir, sun, owner, people, flag51) {
+  mounted51(c, im, h, time, wind, dir, sun, owner, people, flag51, (pose, size) => {
+    // Stationary patrols need no separate gait draw or GPU context switch.
+    if (owner !== 'player') {
+      const w = size * im.width / im.height;
+      pose.drawImage(im, -w/2, -size, w, size);
+      return 0;
+    }
+    painter ??= makePainter();
+    return painter(pose, im, size, time, motion, wind, dir);
+  });
 }

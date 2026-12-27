@@ -2,19 +2,14 @@ import {meetingSide,mountHeight} from './perf38-marks.mjs';
 import {adjacent37} from './nav37.mjs';
 import {sites,walls} from './map39-sites.mjs';
 import {siteMarks} from './map39-marks.mjs';
-import {drawBanner39} from './banner39.mjs';
+import {horse} from './gait37.mjs';
 import {fort39} from './fort39.mjs';
-import {art,dim,halo,surface} from './relief.mjs';
+import {art,mapRides,dim,halo} from './relief.mjs';
 import {keepAt} from './map36-keeps.mjs';
 export {castlesReady} from './map36-keeps.mjs';
 import {coords} from './land.mjs';
 import {known} from './vision.mjs';
 export {hitArt} from './wet37-atlas.mjs';
-let shade;
-function shadow(c,x,y,w,h){
- if(!shade){shade=surface(128,64);const s=shade.getContext('2d');s.scale(1,.5);const g=s.createRadialGradient(64,64,1,64,64,64);g.addColorStop(0,'#100e0ded');g.addColorStop(.52,'#120e1290');g.addColorStop(1,'#100e0d00');s.fillStyle=g;s.fillRect(0,0,128,128)}
- c.drawImage(shade,x-w*.57,y-h*.26,w*1.14,h*.36);
-}
 const sizes={town:1.23,ore:1.13,shards:1.17,cave:1.24,chest:.56,shrine:1.12,well:.78,wreck:1.15};
 const keys={town:9,chest:13,shrine:11,well:15,wreck:14};
 export function paint(c,g,plot,opts,w,h,z,t,path,target,rx,ry,meeting=target,arrival=g.at){
@@ -98,18 +93,15 @@ export function paint(c,g,plot,opts,w,h,z,t,path,target,rx,ry,meeting=target,arr
   const [x,y]=project(q.x,q.y),H=mountHeight(z);
   const side=g.nav37&&q.at===meeting&&adjacent37(arrival,q.at,q)
     ?meetingSide(...project(...coords(arrival)),{x,y,h:H},H,hits,items):undefined;
-  const im=side===1?art.ride0_0:art.ride0_4,W=H*im.width/im.height;
+  const im=side===1?mapRides.ride0_0:mapRides.ride0_4,W=H*im.width/im.height;
   if(x+W*.5<0||x-W*.5>w||y<0||y-H>h)continue;
-  shadow(c,x,y,H,H);placeEnemy(c,q,x,y,H,im,t,opts.wind??1,side);
+  c.save();c.translate(x,y);
+  horse(c,im,H,t,null,opts.wind??1,side===1?0:4,project.sunOffset,q.owner||q.id,q.people);
+  c.restore();
   hits.push({...q,side,id:q.at,unitId:q.id,kind:'enemy',enemy:true,im,x,y,w:W,h:H});
  }
  let prev=project(...coords(g.at));
  for(const q of path){if(!known(g,q.x,q.y))break;const [x,y]=project(q.x,q.y);c.save();c.translate(x,y);c.rotate(Math.atan2(y-prev[1],x-prev[0]));const size=dim(z*.012,.6,1.65);c.scale(size,size);
   c.beginPath();c.moveTo(10,0);c.lineTo(-6,-7);c.lineTo(-3,0);c.lineTo(-6,7);c.closePath();c.fillStyle=q.n<=g.ap?'#77f89f':'#ff967a';c.strokeStyle='#231624';c.lineWidth=2;c.stroke();c.fill();c.restore();prev=[x,y]}
- if(target&&target!==g.at){const [a,b]=coords(target);c.strokeStyle='#ffd362';c.lineWidth=2;c.beginPath();c.ellipse(...project(a,b,known(g,a,b)?undefined:.35),z*.44,z*.29,0,0,7);c.stroke()}
  c.restore();return hits;
-}
-function placeEnemy(c,q,x,y,H,im,t,wind,side){
- const W=H*im.width/im.height;c.fillStyle='#aa233566';c.strokeStyle='#ff8267';c.lineWidth=2;c.beginPath();c.ellipse(x,y,H*.43,H*.12,0,0,7);c.fill();c.stroke();c.drawImage(im,x-W/2,y-H,W,H);c.save();c.translate(x+(side===1?-.35:.35)*W,y-H*.62);if(side===1)c.scale(-1,1);
- drawBanner39(c,0,0,H*.37,t,wind,q.owner||q.id,q.people);c.restore();
 }

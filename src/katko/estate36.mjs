@@ -1,7 +1,8 @@
 import { buildList45 } from './buildList45.mjs';
 import { building45 } from './building45.mjs';
 import { plans } from './plant.mjs';
-import { remaining, autoCost } from './depot.mjs';
+import { remaining, collectorCost } from './depot.mjs';
+import {weekly46} from './weekly46.mjs';
 import { items, lines } from './data.mjs';
 import { docket, panelBounds } from './ledger36.mjs';
 import { frame, bevel, resource, icon, rule } from './ornament36.mjs';
@@ -75,7 +76,7 @@ function actionsFor(s, rows, d) {
   const actions = rows.filter(r => r.fn && !r.title.startsWith('Näytä') && !r.title.startsWith('Päivitä') &&
     !['Rakenna', 'Peru', 'Kouluta joukkoja', 'Kasarmi', 'Värvää'].includes(r.title));
   if (d.key === 'castle' && d.current) {
-    const slots = cards.reduce((a, _, i) => a + free(s.g, i), 0);
+    const slots = s.g.strategy46?weekly46(s.g).lines.reduce((n,l)=>n+(l.rank?l.available:0),0):cards.reduce((a, _, i) => a + free(s.g, i), 0);
     actions.unshift({ title: 'Värvää', desc: `${slots} vapaana`, fn: () => s.open('train41'), on: true },
       { title: 'Kasarmi', desc: 'Joukot ja ryhmät', fn: () => s.open('cards') });
   }
@@ -90,13 +91,13 @@ function activity(s, u, d, x, y, w, h, now) {
     symbol = 'crate';
     caption = q.label + '   ·   ' + (q.auto ? 'Autokeruu' : `${q.lots}/${q.slots} erää`);
     if (q.state === 'full' || q.state === 'short' || q.state === 'jam') color = '#ffb58d';
-    if (q.state === 'shipping') progress = (g.phase[key] + (g.partial + now - g.last) / 5000) / t;
+    if (q.state === 'shipping') progress = (g.phase[key] + ((g.strategy46?g.tick%60:0)+(g.partial + now - g.last) / 5000)/(g.strategy46?60:1)) / t;
     if (q.ready && output) line = Object.entries(output).map(([k,n]) => `${items[k]} × ${n}`).join('   ·   ');
     else line = plans[key][2];
   } else if (key === 'castle') {
     const j = g.drills[0];
     symbol = 'sword';
-    caption = j ? `${cards[j.type].name}  ·  ${clock42(j.next - now)}` : 'Koulutusjono on tyhjä';
+    caption = j ? `${cards[j.type].name}  ·  ${clock42(j.next - now)}` : g.strategy46?'Seuraava erä · '+remaining(weekly46(g).next-now):'Koulutusjono on tyhjä';
     if (j) progress = 1 - (j.next - now) / j.step;
     line = plans[key][2];
   } else {
@@ -226,7 +227,7 @@ export function estate(s, u, rows) {
     const col = j % 2, rowWidth = tiny ? tw - 50 : tw;
     const bw = j === group.length - 1 && !col ? rowWidth : (rowWidth - 4) / 2;
     const px = left + col * (bw + 4), py = top + Math.floor(j / 2) * actionH;
-    const auto = title === 'Automaattikeruu', enabled = !auto || can(g, autoCost);
+    const autoCost=collectorCost(g), auto = title === 'Automaattikeruu', enabled = !auto || can(g, autoCost);
     const hint = auto && !enabled ? 'Puuttuu: ' + Object.entries(autoCost).filter(([k,n]) => g.stock[k] < n)
       .map(([k,n]) => `${items[k]} ${n - g.stock[k]}`).join(' · ') : desc;
     const note = auto || actionH > 48 && ['Värvää', 'Kasarmi', 'Kerää erät', 'Muurit', 'Puolustus', 'Valmista'].includes(title) ? hint : '';

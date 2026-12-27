@@ -13,7 +13,7 @@ import { withRaidPayout42 } from './raid.mjs'
 
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i
 const fields = {
-  account:[], unitJoin:['unit'], packShop:['kind'], openPack:['kind'], sync: [], enlist:['season','guardId','scoutId'], assign:['season','rev','castle','role','heroId'],
+  account:[], unitJoin:['unit'], packShop:['kind'], openPack:['kind'], sync: [], enlist:['season','guardId','scoutId','flag51'], assign:['season','rev','castle','role','heroId'],
   turn:['season','rev','k','a','b','heroId'],
 }
 function require43(ok,status,message) {
@@ -93,7 +93,7 @@ async function settleLegacy(db,id,now,workshop) {
     JSON.stringify({receipts,hideout:load(db,id).hideout ?? null}),id)
 }
 
-async function command(db,engine,req,now,epoch) {
+async function command(db,engine,req,now,epoch,strategy) {
   const {actorProfile:id, input}=req
   require43(typeof id==='string' && uuid.test(id),401,'Kirjaudu Pirstaleen.')
   require43(!db.prepare('SELECT 1 FROM player_bans WHERE profile_id=?').get(id),403,'Pelaajatili on suljettu.')
@@ -112,6 +112,7 @@ async function command(db,engine,req,now,epoch) {
   const account=()=>({gold:load(db,id)?.gold ?? 0,packOffer:packOffer42(db,id,now),packs:wallet(db,id),
     ownedUnits:inventory42(db,id),freeUnits:freeUnits43(db,id,now)})
   if (op==='account') return account()
+  if (op==='enlist' && args.flag51!=null) require43(strategy && object(args.flag51) && Object.keys(args.flag51).length===2,409,'Tarkista lippu.')
   if (op==='enlist') require43(args.season===season42(db,now,epoch),409,'Päivitä kauden tilanne.')
   if (op==='openPack'||op==='packShop') require43(['Beast','Soldier'].includes(args.kind),400,'Tarkista pakka.')
   async function workshop(route,data) {
@@ -120,7 +121,7 @@ async function command(db,engine,req,now,epoch) {
     require43(result.status===200,result.status,result.body?.error ?? 'Pirstale hylkäsi toiminnon.')
     return result.body
   }
-  const sync=()=>campaign42(db,id,now,epoch,'sync',{})
+  const sync=()=>campaign42(db,id,now,epoch,'sync',{},strategy)
   if (read) {
     // Do not strand owners whose only Heroes are on the outgoing patrol.
     if (!migrated(db,id) && profile?.hideout?.patrol?.endsAt<=now) await settleLegacy(db,id,now,workshop)
@@ -159,7 +160,7 @@ async function command(db,engine,req,now,epoch) {
     state={}
   } else {
     if (op==='enlist') await settleLegacy(db,id,now,workshop)
-    state=campaign42(db,id,now,epoch,op,args)
+    state=campaign42(db,id,now,epoch,op,args,strategy)
     receipt={season:state.season,reply:state.reply}
   }
   db.prepare('INSERT INTO katko42_actions VALUES(?,?,?,?)').run(id,action,payload,JSON.stringify(receipt))
@@ -230,7 +231,7 @@ export function createKatko43(db,env,{clock=Date.now,random=Math.random}={}) {
           const {query,input,actorProfile}=req
           if (query.has('katko43')) {
             require43(enabled,503,'Kätkö ei ole käytössä.')
-            const body=await command(db,engine,req,now,epoch)
+            const body=await command(db,engine,req,now,epoch,env.PIRSTALE_KATKO2==='1')
             checkUnitLocks43(db,actorProfile,body.g,now)
             return {status:200,body}
           }

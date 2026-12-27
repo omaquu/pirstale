@@ -1,3 +1,4 @@
+import {surma52,surmaBind,surmaWeight} from './surma52.mjs';
 import {aurora42,auroraWeight,auroraBind} from './aurora42.mjs';
 // LuuPaja 0.44 · Kuunruukki/rig35.mjs (local snapshot, Katko module paths).
 import {snake42,prepareSnake42,snakeWeight42,snakeRoot42} from './rig42-snake.mjs';
@@ -81,8 +82,9 @@ function weight(id,x,y,z,index){
  return [base,0,1];
 }
 export function bind35(doc,bytes){
+ const solve=doc.id===4&&doc.bindId===surmaBind?(_,x,y,z,i)=>surmaWeight(x,y,z,i):weight;
  const v=new DataView(bytes.buffer,bytes.byteOffset),w=new Float32Array(bytes.length/20*3);
- for(let i=0,o=0;o<bytes.length;o+=20,i++)w.set(doc.paint[i]??weight(doc.id,v.getInt16(o,true)/32767,v.getInt16(o+2,true)/32767,v.getInt16(o+4,true)/32767,i),i*3);
+ for(let i=0,o=0;o<bytes.length;o+=20,i++)w.set(doc.paint[i]??solve(doc.id,v.getInt16(o,true)/32767,v.getInt16(o+2,true)/32767,v.getInt16(o+4,true)/32767,i),i*3);
  return w;
 }
 import {Matrix4,Euler,Vector3} from 'three';
@@ -136,12 +138,15 @@ export function pose35(doc,clip,t,preview,bind=false,from=null,mix=1){
  const point=(i,p=doc.bones[i].p)=>new Vector3(...p).applyMatrix4(mats[i]).toArray();
  return {angles,flat,point,offset,spreads,clip,time:t};
 }
-export const key35=id=>'Pirstale.Katko42.splat44.v1.'+id+(id===5?'.'+auroraBind:'');
+// The raid still calls makeRig35 directly with its original model files.
+const arenaRig=id=>id===4?surma52():makeRig35(id);
+export const key35=id=>'Pirstale.Katko42.splat44.v1.'+id+(id===5?'.'+auroraBind:id===4?'.'+surmaBind:'');
 export function parse35(text){
  function check(ok){if(!ok)throw Error('Virheellinen splat-työ, luuketju tai paino')}
  const num=(x,a,b)=>Number.isFinite(x)&&x>=a&&x<=b,object=v=>v&&typeof v==='object'&&!Array.isArray(v);
  check(typeof text==='string'&&text.length<=6000000);
- const d=JSON.parse(text),bs=d.bones,base=makeRig35(d.id),index=i=>Number.isInteger(i)&&i>=0&&i<bs.length;
+ const d=JSON.parse(text),bs=d.bones,base=arenaRig(d.id),index=i=>Number.isInteger(i)&&i>=0&&i<bs.length;
+ if(d.id===4&&d.bindId!==surmaBind)throw Error('Surmapiikki: vanha työ ei sovi uuteen saksimalliin.');
  if(d.id===5&&d.bindId!==auroraBind)throw Error('Päivänkehrän siipimalli on vaihtunut. Avaa vanha työ LuuPaja 0.44:ssä.');
  const legacy=d.layout==null&&[1,3].includes(d.id);
  if(d.layout===41){
@@ -206,6 +211,6 @@ export function parse35(text){
 export function load35(id){
  try{const text=globalThis.localStorage?.getItem(key35(id))??([1,3].includes(id)?globalThis.localStorage?.getItem('Pirstale.Katko35.splat.v1.'+id):null);if(text){const d=parse35(text);if(d.id===id)return d}}
  catch(e){console.warn('LuuPaja: käytetään alkuperäistä luustoa',e.message)}
- return makeRig35(id);
+ return arenaRig(id);
 }
 export function save35(doc){const text=JSON.stringify(doc);parse35(text);globalThis.localStorage.setItem(key35(doc.id),text);return text}

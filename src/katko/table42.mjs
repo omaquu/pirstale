@@ -48,9 +48,40 @@ function chestnut(c,{W,H,y,h,pad}){
  }
 }
 const goods=Object.entries(items);
+const staples=['gold','ore','crystal','food'];
+function stores46(s,u,v){
+ const {c,txt}=u,{W,y,h,pad,shelf:r}=v;
+ c.fillStyle=gradient(c,y,h,'#4e0016a3','#3207128a','#53091baf','#120309cc');
+ c.fillRect(3,y+3,W-6,h-6);
+ const top=r.y+(v.folded?4:0), height=r.h-(v.folded?7:pad);
+ const step=(r.w-2*pad)/5,cy=top+height/2;
+ c.fillStyle=metal(c,top,2);c.fillRect(r.x+pad,top,r.w-2*pad,2);
+ for(let i=0;i<5;i++){
+   const a={x:r.x+pad+i*step,y:r.y,w:step,h:r.h};
+   const cx=center(a),hot=over(s,a),small=step<116;
+   if(hot){c.fillStyle='#ffcf7028';c.fillRect(a.x,top,step,height)}
+   if(i){c.fillStyle=metal(c,top,height);c.fillRect(a.x,top+5,1,height-10)}
+   if(i===4){
+     const week=1+Math.floor((s.g.last-s.g.strategy46.started)/604800000);
+     txt('Viikko '+week,cx,cy-height*.18,Math.min(18,height*.43),gold,'center',step-5,true);
+     txt('Päivä '+s.g.day+(step>128?'  ·  '+s.g.xp+' XP':''),cx,cy+height*.24,Math.min(14,height*.35),light,'center',step-5);
+     bind(u,a,'Päiväkirja',()=>{s.exchange40=null;s.open('report')});
+     continue;
+   }
+   const k=staples[i], d=Math.min(48,height*.95,step*.41), label=items[k];
+   if(hot)s.tip=label+' · '+uses40[k][1];
+   const left=a.x+(step-d-Math.min(step-d-6,small?53:140))/2;
+   resource(c,k,left+d/2,cy,d);
+   const right=a.x+step-(left-a.x);
+   if(!small)txt(label,left+d+5,cy,Math.min(16,height*.43),gold,'left',(right-left-d)*.56,true);
+   txt(s.g.stock[k],right,cy,Math.min(small?16:21,height*.54),light,'right',(right-left-d)*(small?1:.4),true);
+   bind(u,a,'Tietoa · '+label,()=>{s.exchange40=null;s.open('resources42',k)});
+ }
+}
 export function surface42(s,u,v){
  const {c,txt}=u,{shelf:r,pad,folded}=v;
  chestnut(c,v);
+ if(v.city46)return stores46(s,u,v);
  const padX=Math.min(pad*1.6,r.w*.023), step=(r.w-2*padX)/goods.length;
  const bottom=folded?3:Math.min(8,pad*.8);
  const top=r.y+(folded?4:0),h=r.h-bottom-(top-r.y);

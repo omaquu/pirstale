@@ -125,6 +125,7 @@ export function landscape(){
   const joined=!!opts.headroom&&!opts.grid;
   renderer.render(scene,cam);if(!joined)c.drawImage(cv,0,0,w,h);
   const v=new T.Vector3(),project=(a,b,H=altitude(a,b,g.seed))=>{v.set(a-x,H,b-y).project(cam);return [(1+v.x)*w/2,(1-v.y)*h/2]};
+  project.sunOffset=light.uniforms.sunOffset.value;
   const pick=(u,v)=>{
    if(projection.u===u&&projection.v===v)return projection.last;
    projection.u=u;projection.v=v;

@@ -1,3 +1,4 @@
+import {resourceInfo46} from './building45.mjs';
 import { items, prices } from './data.mjs';
 import { plotCount40, prefer40 } from './plant.mjs';
 import { houseArt36 } from './town35.mjs';
@@ -189,7 +190,7 @@ export function resources42(s, u) {
     : Number.isInteger(m.key)
       ? (keys[m.key] ?? keys[0])
       : keys[0];
-  const { source, use, recipe, market, map } = resourceInfo42(key);
+  const { source, use, recipe, market, map } = resourceInfo46(g,key,resourceInfo42(key));
   const { l, mid, width, start, foot, bh, short, thin } = frame(s, u, true, keys.indexOf(key));
   const room = foot - start,
     head = Math.min(76, room * 0.22);

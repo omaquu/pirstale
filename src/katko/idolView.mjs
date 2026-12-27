@@ -1,3 +1,4 @@
+import {unitKey43,unitSkin43} from './units43.mjs';
 import {soldierRig42} from './soldier42.mjs';
 import {context41,link41} from './arena41-gl.mjs';
 import {cast35,project35} from './rig42-shadow.mjs';
@@ -80,7 +81,7 @@ function packed35(id){
  const bytes=new Uint8Array(65536*20);
  let offset=0;
  for(const part of ['low','high']){
-  const encoded=ART[(id>=24?'soldier42-':'')+id+'.'+part];
+  const encoded=ART[unitKey43(id)+'.'+part];
   if(bytes.setFromBase64)offset+=bytes.subarray(offset).setFromBase64(encoded).written;
   else{
    const chars=atob(encoded);
@@ -91,7 +92,7 @@ function packed35(id){
  return bytes;
 }
 function binding(id,doc,bytes){
- const data=ART[(id>=24?'soldier42-':'rig42-')+id+'.bin'];
+ const data=ART[unitSkin43(id)];
  let bin;
  if(data){
   if(Uint8Array.fromBase64)bin=Uint8Array.fromBase64(data);

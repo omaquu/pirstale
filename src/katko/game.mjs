@@ -1,5 +1,9 @@
+import {setArena50} from './ground50.mjs';
+import {settleDay47,requireMarch47} from './daily47.mjs';
+import {settleWeekly46} from './weekly46.mjs';
 import {wardPower43,settleDistricts43} from './province43.mjs';
 import {assign42,post42,defense42,defensePost42,freeHero,force42,reserve42} from './roster42.mjs';
+import {eligible43} from './recruit43.mjs';
 import {formation43,transfer43} from './muster43.mjs';
 import {station37,adjacent37} from './nav37.mjs';
 import {scout} from './vision.mjs';
@@ -9,7 +13,7 @@ import {enqueue,retire,canFight} from './recruit.mjs';
 import * as C from './combat.mjs';
 import { start } from './rules.mjs';
 import { coords, site, isMine, sector, hash, terrainNames, terrain } from './land.mjs';
-import {initRivals, frontier, settleRivals, transfer, news} from './rival35.mjs';
+import {beginAiDay, advanceAi, initRivals, frontier, settleRivals, transfer, news} from './rival35.mjs';
 import { settle as settleIdle, report, check, add, pay, xp, role, idle, index } from './idle.mjs';
 import { lines } from './data.mjs';
 import { biome, modifiers, mobilize, switchHero, standDown, recover, refuge } from './expedition.mjs';
@@ -18,9 +22,14 @@ export function settle(g, now) {
   // Let the legacy map/pack seed conversion run before seeding the frontier.
   if (g.packSeed == null) settleIdle(g, g.last);
   initRivals(g);
+  const previous=g.last;
   settleIdle(g, now);
+  if(g.strategy46)settleRevival51(g);
+  const dawn=settleDay47(g,previous);
+  settleWeekly46(g);
   settleDistricts43(g);
   settleRivals(g,oldTick,elapsed);
+  if(dawn){beginAiDay(g);advanceAi(g,beginDefense)}
 }
 const byLine = (v) => Object.fromEntries(Object.keys(lines).map((k) => [k, v]));
 // The zero clock is the original unseeded replay fixture. Live games draw once.
@@ -100,8 +109,9 @@ function travel(g, id) {
   if (!['chest', 'well', 'wreck'].includes(m.kind) || g.treasures.includes(id)) return;
   g.treasures.push(id);
   if (m.kind === 'well') {
-    g.ap = budget(g);
+    if(!g.strategy46)g.ap = budget(g);
     add(g, { potion: 2 });
+    if(g.strategy46)return 'Lähde · kaksi juomaa';
     return 'Lähde · täysi liike ja kaksi juomaa';
   }
   if (m.kind === 'wreck') {
@@ -115,10 +125,11 @@ function reward(g,id,text) {
   const bonus = treasure(g,id);
   return bonus ? `${text} · ${bonus}` : text;
 }
-import {deploySiege39} from './siege39.mjs';
+import {equipSiege51,counter51} from './artillery49.mjs';
+import {fall51,fallen51,settleRevival51,guard51} from './revival51.mjs';
 import {fort39} from './fort39.mjs';
 import {gateWave44} from './gateWave44.mjs';
-function encounter(g, m, defender=1, wave=null) {
+function encounter(g, m, defender=1, wave=null, rivalId=null) {
   if(g.realm42 && defender===1 && ['fort','castle'].includes(m.kind))
     check(freeHero(g)!=null,'Vapauta uudelle linnalle puolustaja.');
   check(canFight(g),'Ei taisteluvalmiita joukkoja. Rekrytoi Usvalinnassa tai vaihda joukkoja Korteissa.');
@@ -148,12 +159,13 @@ function encounter(g, m, defender=1, wave=null) {
   if(g.realm39 && ['fort','castle'].includes(m.kind)) {
     const { level, walls, people } = fort39(g,m);
     b.siege = {level,walls,people,name:m.name,defender};
-    deploySiege39(b);
+    equipSiege51(g,b);
   }
+  setArena50(g,b,m,rivalId);
 }
 // Read-only muster. No campaign or combat rolls are committed by previewing a target.
 export function scout39(g, id) {
-  if (!attackable(g,id) || !canFight(g)) return null;
+  if (!attackable(g,id) || !canFight(g) || (g.strategy46&&fallen51(g,g.leader))) return null;
   const nearby=inReach(g,id);
   if (!nearby && !g.realm40) return null;
   const snapshot = structuredClone(g);
@@ -172,7 +184,7 @@ export function scout39(g, id) {
 // active party or spending the blessing it carries on the road.
 export function beginDefense(g, p, u) {
   const field = g.realm42 ? defense42(g,p,u.hero) : {...g,boon:null,leader:u.hero??g.leader};
-  encounter(field,p,0,gateWave44(g,{at:p.id,hero:u.hero}));
+  encounter(field,p,0,gateWave44(g,{at:p.id,hero:u.hero}),u.id);
   g.battle=field.battle;
   const b = g.battle;
   const post=g.posts42?.find(t=>t.id===p.id);
@@ -208,6 +220,7 @@ export function defense44(g,d) {
   const reserve=[];
   let count=0,reason='';
   if(!post || !force42(g,leader))reason='Puolustajaa ei löytynyt.';
+  else if(g.strategy46&&fallen51(g,leader))reason='Sankari on kaatunut. Avaa Majatalo.';
   else {
     const field=defense42(g,p,d.hero);
     count=field.army.reduce((sum,i)=>sum+C.size(field,i),0);
@@ -215,7 +228,7 @@ export function defense44(g,d) {
       const row=kind==='hero'?'Retki':'Linna';
       for(const {id:type} of C.campaignCards){
         const n=reserve42(g,type);
-        if(n>0 && g.ready[type]<g.bag[type])reserve.push({type,n});
+        if(n>0 && eligible43(g,type))reserve.push({type,n});
       }
       reason=reserve.length?`Siirrä joukko reservistä ${row}-riville.`:
         next!=null?`Koulutus kesken. Siirrä valmis joukko ${row}-riville.`:
@@ -260,6 +273,7 @@ function finishDefense(g, s) {
   retire(g);
   g.battle = null;
   const lost = s.result === 'Tappio' || (g.campaign && !s.result);
+  if(g.strategy46&&s.result==='Tappio')fall51(g,s.leader);
   return resolveDefense(g,s.id,s.defense,lost,s.result || 'Vetäytyminen');
 }
 function resolveDefense(g,id,d,lost,result) {
@@ -323,10 +337,14 @@ export function settleEncounter(g,s){
       g.packs++;
       add(g, { seal: 1, ingots: 4, gold: 20 });
       xp(g, 40);
-      g.ap = Math.min(budget(g), g.ap + 3);
+      if(!g.strategy46)g.ap = Math.min(budget(g), g.ap + 3);
       return reward(g,s.id,'Voitto! +1 pakka, +1 sinetti, +4 harkkoa, +20 kuparia');
     }
     g.battle = null;
+    if(g.strategy46&&s.result==='Tappio'){
+      fall51(g,s.leader);
+      return 'Sankari kaatui. Värvää hänet tai toinen sankari Majatalosta.';
+    }
     g.at = station37(g,g.anchor,false,g.at);
     if (!g.campaign) g.ap = Math.max(6, g.ap);
     return 'Palasit leiriin. Korttisi säilyvät.';
@@ -370,7 +388,11 @@ function tactic(g, k, a, b) {
       a = C.targets(s,b).sort((x, y) => x.hp - y.hp)[0].cell;
     } else a = C.ai(s).to;
   } else check(k === 'act' && !enemy);
-  check(human ? C.cast(s, b, a) : C.act(s, a), 'Valitse korostettu ruutu.');
+  const beforeRound=s.round;
+  const choice=k==='auto'?0:b??0;
+  const variant=s.field50&&!human&&Number.isInteger(choice)&&C.unitMoves50(s)[choice];
+  check(human ? C.cast(s, b, a) : C.act(s, a, choice), 'Valitse korostettu ruutu.');
+  if(variant && s.events.some(e=>e.op!=='walk'&&e.op!=='brace'))name+=' · '+variant.name;
   s.serial++;
   const words = {
     walk: 'liikkuu',
@@ -383,7 +405,8 @@ function tactic(g, k, a, b) {
     charge: 'rynnäkkö',
     hit: 'osuma'
   };
-  s.log.unshift(name + ' · ' + s.events.map((e) => (words[e.op] ?? e.op) + (e.n != null ? ' ' + e.n : '')).join(', '));
+  s.log.unshift(name + ' · ' + s.events.map((e) => (words[e.op] ?? e.op) + (e.n != null ? ' ' + e.n : '')+(e.uphill?` (ylämäki −${e.uphill} %)`:'')).join(', '));
+  if(g.strategy46 && s.siege && s.round>beforeRound && !s.result)counter51(g,s);
   s.log.length = Math.min(5, s.log.length);
 }
 function fightAt(g,id,expected){
@@ -398,6 +421,9 @@ function fightAt(g,id,expected){
 export function apply(g, { k, a, b }) {
   check(!g.lost);
   if (g.battle) return tactic(g, k, a, b);
+  if(g.strategy46)guard51(g,k,a,b);
+  requireMarch47(g,k);
+  if(g.strategy46&&k==='recallmap'&&a!=null)check(a===g.strategy46.daily47.next,'Päivä vaihtui. Tarkista kotiinkutsu.');
   if (g.pending?.length) {
     check(!['day','campday','endday'].includes(k), 'Hoida odottavat puolustukset ennen uutta päivää.');
     const tied = i => g.pending.some(d=>d.hero === i);
@@ -434,6 +460,7 @@ export function apply(g, { k, a, b }) {
       recover(g);
       return `Uusi päivä · ${g.ap} liikepistettä`;
     case 'recallmap':
+      if(g.strategy46)g.ap=0;
       g.anchor = g.realm42 ? post42(g,g.leader).id : refuge(g);
       g.at = station37(g,g.anchor,false,g.at);
       break;

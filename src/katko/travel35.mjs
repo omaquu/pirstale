@@ -1,3 +1,4 @@
+import {roadCells51} from './road51.mjs';
 import {path37} from './nav37.mjs';
 import { coords, terrain, hash, costAt, journey } from './land.mjs';
 import { assembleCard, tiers } from './pirstale.mjs';
@@ -10,7 +11,7 @@ export function budget(g, index = g.leader) {
   const h=hero43(g,index);
   return h ? dailyMovement(h.stats.speed ?? 9) : 0;
 }
-export function footing(g, x, y) {
+export function footing(g, x, y, onRoad) {
   const ground = terrain(x, y, g.seed),
     base = costAt(x, y, g.seed);
   const forced = ['clear','rain','snow'].includes(g.devWeather) ? g.devWeather : null;
@@ -26,10 +27,20 @@ export function footing(g, x, y) {
       weather === 'rain' &&
       ['plain', 'wood', 'sand'].includes(ground) &&
       hash(x, y, g.seed ^ Math.imul(g.day, 981)) < 0.32;
-  return { weather, puddle, snow, base, cost: base + Number(!!g.campaign && (puddle || snow)) };
+  const extra = Number(!!g.campaign && (puddle || snow));
+  // The rain texture samples only puddle for thousands of tiles. Do not
+  // rasterise a road network for a weather-only query. Routes already have
+  // the exact road mask for their search bounds.
+  if (!g.strategy46) return { weather, puddle, snow, base, cost:base + extra };
+  if (onRoad == null) return {
+    weather, puddle, snow, base,
+    get road(){ return onRoad ??= roadCells51(g,x,y).size>0 },
+    get cost(){ return (this.road ? .5 : base) + extra },
+  };
+  return { weather, puddle, snow, base, road:!!onRoad, cost:(onRoad ? .5 : base) + extra };
 }
 export function trail(g, from, to, astar = true) {
-  const price = g.campaign ? (x,y) => footing(g,x,y).cost : costAt;
+  const price = g.campaign ? (x,y,seed,road) => footing(g,x,y,road).cost : costAt;
   return g.nav37 ? path37(g,from,to,price,astar) : journey(from, to, g.seed, price, astar);
 }
 export function lootProfile(stats, tier = 0) {

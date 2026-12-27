@@ -32,26 +32,6 @@ const color=`
  float rock=soilMix.z*(1.-sand);
  vec4 weights=vec4((1.-sand-rock),sand,rock,0.)*(1.-snow);weights.w=snow;
  vec2 uv0=g*vec2(.75,-.75)+vec2(.08,-.13)*(fb(g*1.95)-.5);
- vec2 printUV=(localXZ-mapCenter)/16.+.5;
- float cover=max(sand,snow)*(1.-sea)*(1.-smoothstep(.46,.5,max(abs(printUV.x-.5),abs(printUV.y-.5))));
- float carve=0.,track=0.;vec2 edge=vec2(0.);
- if(hasPrints>0.&&cover>0.){
- carve=hoof(printUV)*cover;
- vec2 cut=printUV-eye31.xz*carve*.00155/max(.35,eye31.y);
- track=hoof(cut)*cover;
- edge=vec2(hoof(cut+vec2(.001,0))-hoof(cut-vec2(.001,0)),hoof(cut+vec2(0,.001))-hoof(cut-vec2(0,.001)))*cover;
- }
- uv0+=eye31.xz*(.018*(texture2D(s0,uv0).g-.5)-.027*track);
- // Avoid fetching six unused anisotropic maps on single-material ground.
- // Explicit derivatives keep mip selection continuous at blend boundaries.
- vec2 gx=dFdx(uv0),gy=dFdy(uv0);
- vec4 soil=vec4(0.);vec2 bump=vec2(0.);
- if(weights.x!=0.){soil+=textureGrad(s0,uv0,gx,gy)*weights.x;bump+=textureGrad(n0,uv0,gx,gy).rg*weights.x;}
- if(weights.y!=0.){soil+=textureGrad(s1,uv0,gx,gy)*weights.y;bump+=textureGrad(n1,uv0,gx,gy).rg*weights.y;}
- if(weights.z!=0.){soil+=textureGrad(s2,uv0,gx,gy)*weights.z;bump+=textureGrad(n2,uv0,gx,gy).rg*weights.z;}
- if(weights.w!=0.){soil+=textureGrad(s3,uv0,gx,gy)*weights.w;bump+=textureGrad(n3,uv0,gx,gy).rg*weights.w;}
- bump=bump*2.-1.;
- float field=.55*fb(g*1.65)+.26*fb(g*4.2)+.19*salt;
  // Lookup at cell centers only; the procedural lip supplies the shore.
  vec2 patch36=floor(localXZ+.5);
  float basin=texture2D(poolField,(patch36+32.5)/64.).r;
@@ -67,6 +47,30 @@ const color=`
   puddle=(1.-smoothstep(level-.025,level+.012,wetEdge))*bound;
  }
  float wet31=max(sea,puddle);
+ // Absolute hoof centres in a resident field, independent of the soil UV warp.
+ vec2 printUV=(localXZ-mapCenter)/16.+.5;
+ float cover=(1.-wet31)*(1.-smoothstep(.46,.5,max(abs(printUV.x-.5),abs(printUV.y-.5))));
+ float carve=0.,track=0.;vec2 edge=vec2(0.);
+ if(hasPrints>0.&&cover>0.){
+  carve=hoof(printUV)*cover;
+  if(carve>0.){
+   vec2 cut=printUV-eye31.xz*carve*.00114/max(.35,eye31.y);
+   track=hoof(cut)*cover;
+   vec2 d=1./vec2(textureSize(hoofMask,0));
+   edge=vec2(hoof(cut+vec2(d.x,0))-hoof(cut-vec2(d.x,0)),hoof(cut+vec2(0,d.y))-hoof(cut-vec2(0,d.y)))*cover;
+  }
+ }
+ uv0+=eye31.xz*(.018*(texture2D(s0,uv0).g-.5)-.027*track);
+ // Avoid fetching six unused anisotropic maps on single-material ground.
+ // Explicit derivatives keep mip selection continuous at blend boundaries.
+ vec2 gx=dFdx(uv0),gy=dFdy(uv0);
+ vec4 soil=vec4(0.);vec2 bump=vec2(0.);
+ if(weights.x!=0.){soil+=textureGrad(s0,uv0,gx,gy)*weights.x;bump+=textureGrad(n0,uv0,gx,gy).rg*weights.x;}
+ if(weights.y!=0.){soil+=textureGrad(s1,uv0,gx,gy)*weights.y;bump+=textureGrad(n1,uv0,gx,gy).rg*weights.y;}
+ if(weights.z!=0.){soil+=textureGrad(s2,uv0,gx,gy)*weights.z;bump+=textureGrad(n2,uv0,gx,gy).rg*weights.z;}
+ if(weights.w!=0.){soil+=textureGrad(s3,uv0,gx,gy)*weights.w;bump+=textureGrad(n3,uv0,gx,gy).rg*weights.w;}
+ bump=bump*2.-1.;
+ float field=.55*fb(g*1.65)+.26*fb(g*4.2)+.19*salt;
  vec3 soilColor=mix(diffuseColor.rgb,vec3(.74,.82,.92),snow);
  float grassMix=weights.x*(1.-sea);
  float grove=fb(g*.67)*.58+field*.42;
@@ -100,7 +104,10 @@ const color=`
   bump+=d36*stone*trampled;
  }
  soilColor*=1.-bank*.38;
- soilColor*=1.-.56*track-.13*carve;
+ // Press through the path material too; a warm exposed lip on broken turf.
+ float tread=.56*track+.44*carve;
+ soilColor=mix(soilColor,soilColor*vec3(1.34,.83,.62),tread*grassMix*(1.-wear));
+ soilColor*=1.-.81*tread;
  float film=max(rainfall*.82,standingWater)*(1.-snow)*(.69+.31*field);
  soilColor*=1.-.42*film;
  vec3 deep=mix(vec3(.045,.31,.29),vec3(.009,.051,.124),smoothstep(.0,.32,-h));

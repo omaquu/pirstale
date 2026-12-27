@@ -12,7 +12,7 @@ export type V2PanelId =
   | 'statusBar'
   | 'roomWindow'
 
-export type PanelOffset = { x: number; y: number }
+export type PanelOffset = { x: number; y: number; viewport?: true }
 export type PanelSize = { w?: number; h?: number }
 
 export type UiSettings = {
@@ -50,6 +50,18 @@ const VALID_PANELS = new Set<string>(['topLeft', 'topRight', 'bossHud', 'combatL
 const listeners = new Set<() => void>()
 let cached: UiSettings | null = null
 
+// Keep desktop offsets intact on a smaller device; the panel fits to the
+// current viewport without overwriting the user's saved 4K/ultrawide position.
+function boundedOffset(id: string, x: number, y: number): PanelOffset {
+  const shared = id === 'topLeft' || id === 'topRight' || id === 'chat'
+  const maxX = shared ? 16384 : 2400
+  const maxY = shared ? 16384 : 1600
+  return {
+    x: Math.round(Math.max(-maxX, Math.min(maxX, x))),
+    y: Math.round(Math.max(-maxY, Math.min(maxY, y))),
+  }
+}
+
 function sanitizeOffsets(raw: unknown): Partial<Record<V2PanelId, PanelOffset>> {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {}
   const out: Partial<Record<V2PanelId, PanelOffset>> = {}
@@ -58,10 +70,9 @@ function sanitizeOffsets(raw: unknown): Partial<Record<V2PanelId, PanelOffset>> 
     const x = Number((val as { x?: unknown }).x)
     const y = Number((val as { y?: unknown }).y)
     if (Number.isFinite(x) && Number.isFinite(y)) {
-      out[key as V2PanelId] = {
-        x: Math.round(Math.max(-2400, Math.min(2400, x))),
-        y: Math.round(Math.max(-1600, Math.min(1600, y))),
-      }
+      const point = boundedOffset(key, x, y)
+      if (key === 'chat' && (val as PanelOffset).viewport === true) point.viewport = true
+      out[key as V2PanelId] = point
     }
   }
   return out
@@ -164,10 +175,8 @@ export function setPanelOffset(id: V2PanelId, offset: PanelOffset) {
   const nextOffsets = { ...cur.panelOffsets }
   if (offset.x === 0 && offset.y === 0) delete nextOffsets[id]
   else {
-    nextOffsets[id] = {
-      x: Math.round(Math.max(-2400, Math.min(2400, offset.x))),
-      y: Math.round(Math.max(-1600, Math.min(1600, offset.y))),
-    }
+    nextOffsets[id] = boundedOffset(id, offset.x, offset.y)
+    if (id === 'chat' && (offset.viewport || cur.panelOffsets.chat?.viewport)) nextOffsets[id]!.viewport = true
   }
   commit({
     ...cur,

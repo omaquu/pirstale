@@ -4,6 +4,7 @@ import {flora37} from './nav37.mjs';
 import {hash,noise,terrain,height,around} from './land.mjs';
 import {coords} from './land.mjs';
 import {known} from './vision.mjs';
+import {roads51} from './road51.mjs';
 import {footpaths} from './map36-paths.mjs';
 import {visibleInvaders} from './rival35.mjs';
 
@@ -101,6 +102,6 @@ export function chartScene(g,x,y,r,roadCache){
   a.people=a.kind==='castle'||a.kind==='fort'?fort39(g,a).people:['vale','elf','iron'][Math.floor(hash(a.x,a.y,g.seed^31)*3)];
   a.owner=g.owners?.[a.id]??(a.kind==='castle'||g.cleared.includes(a.id)||g.mines.includes(a.id)?'player':null);
  }
- const roads=footpaths(g,points,altitude,roadCache);
+ const roads=g.strategy46?roads51(g,x,y,r,altitude):footpaths(g,points,altitude,roadCache);
  return {points,roads,invaders};
 }

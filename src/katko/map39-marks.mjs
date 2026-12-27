@@ -37,7 +37,9 @@ export function siteMarks(c,g,q,t,wind){
  const f=im.gate?fort39(g,q.site):null;
  if(!owner&&!f)return;
  const staff=f?dim(w*.255,31,116):dim(h*.46,28,95);
- drawBanner39(c,x+w*(im.peakX??.05),y-h*(1-(im.peakY??.12)),staff,t,wind,owner,owner==='player'?g.people:f?.people??q.people);
+ const own=owner==='player';
+ drawBanner39(c,x+w*(im.peakX??.05),y-h*(1-(im.peakY??.12)),staff,t,wind,owner,
+   own?g.people:f?.people??q.people,own?g.strategy46?.flag51:undefined);
  const scale=f?dim(w/223,.8,1.32):dim(w/145,.72,1.18);
  // Keep stacked construction labels clear of the lower timber roofline.
  let left=x-w*(f?.355:.33),top=y-h*(im.timber ? .91 : f ? .74 : .8);

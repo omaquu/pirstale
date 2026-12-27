@@ -1,5 +1,6 @@
+import {unflag51} from './horse51.mjs';
 // Local DA3 disparity + tangent normals + cavity/roughness/metallic. Bounded sprite cache, independent of world size.
-export const art = {},
+export const art = {}, mapRides = {},
   dim = (v, a, b) => Math.max(a, Math.min(v, b));
 const props='Cog Truss Deck Shards Ore Ingots Winch Herb Pier Slats Rail Beam'.split(' ').map(k=>'mill'+k);
 const regions=['elf','iron'].flatMap(r=>[r+'Trades',...['','n','o','glow','soft','wind'].map(t=>t+r+'Court')]);
@@ -27,6 +28,7 @@ async function decodeNext(){
   const key=needed[assetCursor++],im=art[key]=new Image();
   im.src=ART[key];
   try {await im.decode()} catch(error){throw new Error('Kuva ei auennut: '+key,{cause:error})}
+  if(key.startsWith('ride'))mapRides[key]=unflag51(im,Number(key.at(-1)));
  }
 }
 export const ready=Promise.all(Array.from({length:12},decodeNext));

@@ -1,3 +1,5 @@
+import {heroTag47} from './city47.mjs';
+import {fallen51,revivalLocks51} from './revival51-state.mjs';
 import {cards,commanderMoves} from './combat.mjs';
 import {force42} from './roster42.mjs';
 import {leaders} from './pirstale.mjs';
@@ -13,8 +15,20 @@ const roleTitle={guard:'puolustaja',scout:'retkijohtaja'};
 const memo=new WeakMap();
 function options(g,castle,job){
  let v=memo.get(g);
- if(!v||v.castle!==castle||v.job!==job||v.rev!==g.rev){
-   v={castle,job,rev:g.rev,list:choices43(g,castle,job)};memo.set(g,v);
+ if(!v||v.castle!==castle||v.job!==job||v.rev!==g.rev||v.jobs!==g.revival51){
+   // choices43 shares one gate/pending check across all spare cards. Apply
+   // physical reservations per print, not to the entire class of spares.
+   const locks=revivalLocks51(g);
+   const list=choices43(locks.length?{...g,revival51:[]}:g,castle,job);
+   if(locks.length){
+     const dead=fallen51(g,g.posts42.find(p=>p.id===castle)?.[job]);
+     for(const q of list)if(dead||locks.includes(q.id)){
+       q.allowed=false;
+       q.reason=fallen51(g,q.id)?'Kaatunut · Majatalo':dead?'Paikka odottaa herätystä':'Majatalo · Varattu';
+     }
+     list.sort((a,b)=>Number(b.allowed)-Number(a.allowed));
+   }
+   v={castle,job,rev:g.rev,jobs:g.revival51,list};memo.set(g,v);
  }
  return v.list;
 }
@@ -35,7 +49,7 @@ function grid(s,u,seat,job){
   plate(x,y,r.w,r.h,hot?1:q.allowed?2:0);
   const cw=Math.min(r.w*.90,(r.h-(short?45:72))/aspect),ch=cw*aspect,top=y+(r.h-ch-(short?37:60))/2;
   drawPrint(s,u,q.id,mx-cw/2,top,cw);
-  const label=h.name+(h.instance?' · #'+(q.id+1):'');
+  const label=h.name+(g.strategy46?' '+heroTag47(g,q.id):h.instance?' · #'+(q.id+1):'');
   const status=q.reason||(q.swap?'Vaihda roolit':job==='guard'?`Kilpi ${h.stats.shield}  ·  HP ${h.stats.vitality}`:`${budget(g,q.id)} LP  ·  Isku ${h.stats.attack}`);
   txt(label,mx,y+r.h-(short?28:41),short?13:17,q.current?gold:light,'center',r.w-8,true);
   txt(status,mx,y+r.h-(short?12:19),short?11:13,q.allowed?mint:q.current?gold:mute,'center',r.w-10);
@@ -52,14 +66,16 @@ export function council43(s,u,embedded){
  const {m,g}=s,{txt,button,plate,c}=u,job=m.key;
  const seat=s.seats42.find(t=>t.id===m.plot);
  if(!seat||!duties[job])return s.close();
- if(m.tab==='assign42'||seat[job]==null&&m.tab==='heroSeat43')return grid(s,u,seat,job);
+ const dead=fallen51(g,seat[job]);
+ if(!dead&&(m.tab==='assign42'||seat[job]==null&&m.tab==='heroSeat43'))return grid(s,u,seat,job);
  const choice=m.tab==='candidate43',forge=m.tab==='workshop43';
  const list=options(g,seat.id,job);
  const q=list.find(v=>m.identity?v.instance===m.identity:v.current);
  if(!q)return s.back();
  const {id,allowed,swap,instance}=q,hero=leaders[id],stats=hero.stats,guard=job==='guard';
- const title=forge?'Korttipaja':hero.name+' · '+duties[job];
- const caption=forge?hero.name+'   /   Valmistus':seat.name+'   /   '+roleTitle[job]+(choice?'   ·   '+(q.reason||(swap?'Roolinvaihto':'Vapaa')):'');
+ const named=hero.name+(g.strategy46?' '+heroTag47(g,id):'');
+ const title=forge?'Korttipaja':named+' · '+duties[job]+(fallen51(g,id)?' · Kaatunut':'');
+ const caption=forge?named+'   /   Valmistus':seat.name+'   /   '+roleTitle[job]+(choice?'   ·   '+(q.reason||(swap?'Roolinvaihto':'Vapaa')):'');
  const d=sheet(s,u,title,caption),{x,y,w,h}=d;
  const tall=w<520&&h>390,actionH=44,bottom=y+h-actionH;
  const printZone=tall?h*.53:h-4;
@@ -96,7 +112,7 @@ export function council43(s,u,embedded){
  plate(a,b,width,infoH,2);
  const fields=[['Hyökkäys',stats.attack],['Kilpi',stats.shield],['Elinvoima',stats.vitality],['LP / päivä',budget(g,id)]];
  const heading=Math.min(38,infoH*.21),line=Math.min(49,(infoH-heading)/2.3);
- txt(hero.name+'   ·   '+stats.role,mid,b+heading*.5,small?14:20,gold,'center',width-18,true);
+ txt(named+'   ·   '+stats.role,mid,b+heading*.5,small?14:20,gold,'center',width-18,true);
  rule(c,a+8,b+heading,width-16);
  for(const [j,[name,value]] of fields.entries()){
    const col=a+width*.5*(j%2),row=b+heading+(Math.floor(j/2)+.55)*line;
@@ -106,7 +122,7 @@ export function council43(s,u,embedded){
  const sy=b+heading+line*2;
  if(infoH-heading-2*line>=51){
    rule(c,a+8,sy,width-16);
-   const msg=choice?(q.reason|| (swap?'Sankarit vaihtavat tehtäviä.':'Joukot pysyvät nykyisillä paikoillaan.')):guard?'Puolustaa linnaa ja sen kaivoksia.':'Johtaa retkijoukkoa maailmankartalla.';
+   const msg=dead?'Herätä sankari tai värvää tilalle toinen Majatalossa.':choice?(q.reason|| (swap?'Sankarit vaihtavat tehtäviä.':'Joukot pysyvät nykyisillä paikoillaan.')):guard?'Puolustaa linnaa ja sen kaivoksia.':'Johtaa retkijoukkoa maailmankartalla.';
    txt(msg,mid,sy+22,16,mint,'center',width-18);
    const available=b+infoH-sy;
    if(roomy&&available>=86){
@@ -135,6 +151,10 @@ export function council43(s,u,embedded){
     }
     if(available>=324)txt(hero.gear,mid,b+infoH-20,14,mute,'center',width-16);
    }else if(available>=165)txt(hero.gear,mid,sy+137,15,gold,'center',width-16,true);
+ }
+ if(dead||revivalLocks51(g).includes(id)){
+   button(a,bottom,width,actionH,'Majatalo',()=>s.open('revive51'),true);
+   return;
  }
  if(!small)button(a,bottom-43,width,35,'Kortin tiedot ja tehtävät',()=>s.open('hero',id));
  const primary=choice?(allowed?(swap?'Vaihda roolit':guard?'Aseta puolustajaksi':'Aseta retkelle'):'Takaisin'):'Vaihda sankarikortti';

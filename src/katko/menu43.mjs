@@ -6,10 +6,10 @@ import { known } from './vision.mjs';
 const navigation=new WeakMap();
 import { brass, cream, sage, gradient, casework, knob, pin, illustrate, motif } from './menu43-art.mjs';
 
-const symbols={places:'compass', realm:'castle', settings:'gear', cycle41:'time', production:'mine',
+const symbols={routes52:'compass',rune52:'forge',ward52:'shield',day47:'time',end47:'time',recall47:'castle',places:'compass', realm:'castle', settings:'gear', cycle41:'time', production:'mine',
   market:'scale', item:'scale', mirella42:'scale', auction42:'scale', confirmTrade42:'scale',
   cards:'cards', card:'cards', odds42:'cards', picks:'cards', purchase42:'cards', oath:'cards',
-  districts43:'castle', district43:'shield', season42:'time', walls:'shield', defense:'shield', defend:'shield', retreat:'sword', craft:'forge',
+  districts43:'castle', district43:'shield', season42:'time', walls:'shield', engine49:'sword', defense:'shield', defend:'shield', retreat:'sword', craft:'forge',
   heroes:'hero', duties42:'hero', hero:'hero', sellHero42:'hero', supplyDesk42:'crate', reserve:'crate'};
 const siteType={town:'Kylä',chest:'Arkku',shrine:'Pyhäkkö',well:'Kaivo',wreck:'Hylky'};
 function atlas(g,rows) {
@@ -131,9 +131,11 @@ export function list43(s,u,{title,sub,rows,hero,card,anchor,compact,close}) {
   font(c,titleSize,true);
   titleSize=Math.max(narrow?16:18,Math.min(titleSize,Math.floor(titleSize*titleW/Math.max(1,c.measureText(title).width))));
   const headings=wrap(c,title,titleW,titleSize,true),subSize=narrow?12:short?13:14;
-  const subW=w-left-15-(headings.length===1&&(!narrow||short)?nav:0);
+  const fullSub=['craft','rune52','ward52','oath','cycle41'].includes(tab)&&s.g.strategy46;
+  const subW=w-left-15-(!fullSub&&headings.length===1&&(!narrow||short)?nav:0);
   const subtitles=wrap(c,sub,subW,subSize);
-  const linesH=headings.length*(titleSize+3)+subtitles.length*(subSize+3)+4;
+  const extra=fullSub?Math.max(0,btn-6-headings.length*(titleSize+3)):0;
+  const linesH=headings.length*(titleSize+3)+subtitles.length*(subSize+3)+4+extra;
   const head=Math.max(short?59:narrow?72:map?98:87,linesH+(short?14:22));
   const groupH=short?23:28,foot=short?40:46;
   const list=map?atlas(s.g,rows):rows;
@@ -190,6 +192,10 @@ export function list43(s,u,{title,sub,rows,hero,card,anchor,compact,close}) {
   // A hole in the dismiss target keeps inert information from closing the
   // menu, without adding a blank full-panel stop to the keyboard order.
   hit(0,0,W,H,'Sulje',close,(a,b)=>a<x||b<y||a>x+w||b>y+h);
+  if(s.layout53){
+    const offset=cw?cw+gap:0;
+    s.layout53.dialog=card!=null?{x:x-offset,y:0,w:w+offset,h:H}:{x,y,w,h};
+  }
   casework(u,x,y,w,h,head,symbol,badge);
   font(c,titleSize,true);
   const extent=Math.max(...headings.map(line=>c.measureText(line).width));
@@ -201,6 +207,7 @@ export function list43(s,u,{title,sub,rows,hero,card,anchor,compact,close}) {
   let baseline=y+Math.round((head-linesH)/2)+3;
   const gilt=gradient(c,x,baseline,0,titleSize,'#fff7cd','#ffdf9a','#d8914f');
   for(const line of headings){txt(line,x+left,baseline+(titleSize+3)/2,titleSize,gilt,'left',titleW,true);baseline+=titleSize+3}
+  baseline+=extra;
   for(const line of subtitles){txt(line,x+left,baseline+4+(subSize+3)/2,subSize,cream,'left',subW);baseline+=subSize+3}
   c.restore();
   for(let i=0;i<(s.stack.length?2:1);i++){

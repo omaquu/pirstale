@@ -1,8 +1,10 @@
 import {leaders} from './pirstale.mjs';
+import {requireFree51,fallen51,revivalLocks51,retireSeat51} from './revival51-state.mjs';
 import {campaignCards as cards,hero43} from './force35.mjs';
 import {budget} from './travel35.mjs';
 import {station37,adjacent37} from './nav37.mjs';
 import {coords,site,isMine} from './land.mjs';
+import {fieldRank46,reserveGroup46} from './rank46.mjs';
 
 // Only the new-world factory opts in. Old saves never acquire a seat or a copy on load.
 export function init42(g){
@@ -22,8 +24,15 @@ export function init42(g){
 // A restart rebuilds the posts, not the collection or the training queue.
 export function restartRoster42(g,next){
   for(const key of ['bag','ready','lastLosses','drills'])next[key]=structuredClone(g[key]);
+  if(g.strategy46){
+    next.strategy46??=structuredClone(g.strategy46);
+    next.strategy46.promoted=structuredClone(g.strategy46.promoted??{});
+  }
   next.gate=null;
-  return startPosts42(next);
+  startPosts42(next);
+  // A defeated two-card realm still needs its two seats while they recover.
+  if(g.strategy46 && g.revival51?.length)next.revival51=structuredClone(g.revival51);
+  return next;
 }
 function startPosts42(g){
   g.realm42=true;
@@ -38,6 +47,13 @@ function startPosts42(g){
     g.ap=budget(g);
   }
   g.troops42={};
+  if(g.strategy46){
+    // Survivors return to the reserve, never to a default campaign formation.
+    g.army=[];g.runes={};
+    g.posts42.push({id:g.home,guard,scout:g.leader,army:[],troops42:{},runes:{}});
+    g.gate=guard;
+    return g;
+  }
   refill42(g);
   if(g.terms42)clearFallen42(g);
   g.posts42.push({id:g.home,guard,scout:g.leader,...detach(g)});
@@ -57,7 +73,8 @@ export function post42(g,i){
 }
 const onJob=(g,i)=>g.trip?.id===i || g.mine===i || g.gate===i;
 export function freeHero(g){
-  const i=leaders.findIndex((_,i)=>hero43(g,i) && i!==g.leader && !post42(g,i) && !onJob(g,i));
+  const locks=revivalLocks51(g);
+  const i=leaders.findIndex((_,i)=>hero43(g,i) && i!==g.leader && !post42(g,i) && !onJob(g,i) && !locks.includes(i));
   return i<0 ? null : i;
 }
 function party(g,i){
@@ -83,12 +100,14 @@ export function refill42(g){
   for(const i of g.army)counts[i]=Math.min(cards[i].cap,(g.troops42[i]??0)+reserve42(g,i));
   g.troops42=counts;
 }
-function detach(g,split=true){
+function detach(g,split=true,ranks={}){
   const army=[],troops42={};
   const loose=cards.map((_,i)=>[i,reserve42(g,i)]).filter(([,n])=>n>0).sort((a,b)=>b[1]-a[1]);
   for(const [i,n] of loose.slice(0,4)){
     army.push(i);
-    troops42[i]=Math.min(cards[i].cap,n);
+    const group=g.strategy46?reserveGroup46(g,i):{n,rank:1};
+    troops42[i]=Math.min(cards[i].cap,group.n);
+    ranks[i]=group.rank;
   }
   // When the reserve is empty leave a small real detachment from the conquering
   // party. Never take its last member or draw on an unrelated patrol.
@@ -96,13 +115,14 @@ function detach(g,split=true){
     if(g.troops42[i]<=1)continue;
     army.push(i);
     troops42[i]=1;
+    if(g.strategy46)ranks[i]=fieldRank46(g,i);
     g.troops42[i]--;
     if(army.length===2)break;
   }
   return {army,troops42,runes:{}};
 }
 export function force42(g,i){
-  if(!hero43(g,i))return;
+  if(!hero43(g,i) || (fallen51(g,i) && g.battle?.leader!==i))return;
   return party(g,i)??g.posts42.find(p=>p.guard===i);
 }
 export function reinforce42(g,i,n,hero){
@@ -155,13 +175,17 @@ function availableAP(g,hero){
 function spawnScout(g,p,hero,split=false){
   const at=station37(g,p.id);
   const ap=Math.min(availableAP(g,hero),p.restDay===g.day?p.restAp:Infinity);
-  g.wings.push({index:hero,at,anchor:p.id,ap,boon:null,...detach(g,split)});
+  const ranks={};
+  g.wings.push({index:hero,at,anchor:p.id,ap,boon:null,...detach(g,split,ranks)});
+  if(g.strategy46)p.scoutRanks46=ranks;
   p.scout=hero;
 }
 export function takePost42(g,id){
   const guard=freeHero(g);
   if(guard==null)throw Error('Vapauta uudelle linnalle puolustaja.');
-  const p={id,guard,scout:null,...detach(g)};
+  const ranks={};
+  const p={id,guard,scout:null,...detach(g,true,ranks)};
+  if(g.strategy46)p.guardRanks46=ranks;
   g.posts42.push(p);
   const hero=freeHero(g);
   if(hero!=null)spawnScout(g,p,hero,true);
@@ -171,9 +195,10 @@ export function takePost42(g,id){
 // replacement on the same day cannot buy a fresh turn by changing commanders.
 export function release42(g,i){
   const p=post42(g,i), h=party(g,i);
-  if(!p || p.scout!==i || !h || h===g || !atGate(g,h,p.id)
+  if(!p || p.scout!==i || !h || h===g || fallen51(g,i) || !atGate(g,h,p.id)
       || g.pending.some(q=>q.hero===i || q.at===p.id))return false;
   p.scout=null;
+  if(g.strategy46)delete p.scoutRanks46;
   retireScout(g,i,h.ap);
   p.restDay=g.day;
   p.restAp=h.ap;
@@ -184,6 +209,7 @@ export function losePost42(g,id){
   const p=g.posts42.find(p=>p.id===id);
   if(!p)return;
   g.posts42.splice(g.posts42.indexOf(p),1);
+  retireSeat51(g,p.guard);
   setGate(g);
   if(p.scout==null)return;
   const h=party(g,p.scout);
@@ -192,9 +218,12 @@ export function losePost42(g,id){
     // Rebase the duty only. The party and any separate pursuit stay in place.
     vacant.scout=p.scout;
     vacant.scoutSlots45=p.scoutSlots45;
+    if(g.strategy46)vacant.scoutRanks46=p.scoutRanks46;
     h.anchor=vacant.id;
+    if(fallen51(g,p.scout))h.at=station37(g,vacant.id,false,h.at);
     return;
   }
+  retireSeat51(g,p.scout);
   if(h)retireScout(g,p.scout,h.ap);
   g.pending=g.pending.filter(q=>q.hero!==p.scout);
   if(p.scout!==g.leader){
@@ -204,7 +233,7 @@ export function losePost42(g,id){
     Object.assign(g,next,{leader:index});
   }
 }
-function atGate(g,h,id){
+export function atGate(g,h,id){
   return g.nav37 ? adjacent37(h.at,id,place(g,id)) : h.at===id;
 }
 function setGate(g){
@@ -218,6 +247,7 @@ export function assign42(g,castle,role,hero){
   if(!p || g.owners[castle]!=='player' || g.battle || g.lost || !['guard','scout'].includes(role)
       || !hero43(g,hero))throw Error('Virheellinen linnan tai sankarin valinta.');
   const other=role==='guard'?'scout':'guard', swap=p[other]===hero;
+  requireFree51(g,p[role],hero);
   if(p[role]===hero)return leaders[hero].name+' on jo paikallaan.';
   if(!swap && (post42(g,hero) || onJob(g,hero)))throw Error('Sankari on jo tehtävässä.');
   if(g.pending.some(q=>q.at===castle || (q.hero!=null && q.hero===p.scout)))throw Error('Hoida puolustus ensin.');

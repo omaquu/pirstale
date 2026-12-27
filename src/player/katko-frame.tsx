@@ -1,63 +1,75 @@
-import { useLayoutEffect, useRef } from 'react'
-import type { UiSettings } from './uiSettings'
+import { useLayoutEffect, useRef, useState } from 'react'
+import type { PanelOffset, UiSettings, V2PanelId } from './uiSettings'
 
-// The offsets are shared with other rooms, whose anchors and free space differ.
-// Fit the two *visible* rectangles here, without rewriting the saved preferences.
-export function useKatkoNavigation(active: boolean, settings: UiSettings) {
+// The logo is fixed in other rooms and has no shared panel ID.
+const logoKey = 'pirstale:katko-logo:v1'
+function readLogo(): PanelOffset {
+  try {
+    const saved = JSON.parse(localStorage.getItem(logoKey) || 'null')
+    if (Number.isFinite(saved?.x) && Number.isFinite(saved?.y)) return saved
+  } catch { /* Storage is optional. */ }
+  return { x: 0, y: 0 }
+}
+
+// Fit shared menu positions and the local logo without rewriting user preferences.
+export function useKatkoNavigation(tab: string, settings: UiSettings, chatOpen: boolean) {
   const ref = useRef<HTMLElement>(null)
+  const [offset, setOffset] = useState(readLogo)
+  const onMove = ({ x, y }: PanelOffset) => {
+    const next = { x: Math.round(x), y: Math.round(y) }
+    setOffset(next)
+    try {
+      if (next.x || next.y) localStorage.setItem(logoKey, JSON.stringify(next))
+      else localStorage.removeItem(logoKey)
+    } catch { /* Keep the in-memory position. */ }
+  }
   useLayoutEffect(() => {
     const bar = ref.current
-    if (!active || !bar) return
+    if (!bar) return
+    const active = tab === 'hideout'
     const left = bar.querySelector<HTMLElement>('.v2-nav-panel')!
     const right = bar.querySelector<HTMLElement>('.v2-top-right')!
     const logo = bar.querySelector<HTMLElement>('.v2-brand-logo')!
     const row = right.querySelector<HTMLElement>('.v2-top-right-row')!
+    const chat = bar.parentElement!.querySelector<HTMLElement>('[data-panel-id="chat"]')
+    const panels = [left, right]
+    if (active) panels.push(logo)
+    if (chat) panels.push(chat)
     const fit = () => {
-      if (bar.querySelector('.is-dragging')) return
-      left.style.translate = right.style.translate = ''
+      // Fit each overlay independently. Viewport corrections are not preferences,
+      // and the frame must never depend on the overlays' bounds.
       const bounds = bar.getBoundingClientRect()
-      const top = bounds.top + 5
-      const gap = 6
-      // Preserve a playable frame even when loading large desktop offsets on a phone.
-      const limit = Math.max(bounds.bottom - 5, innerHeight * 0.4)
-      const occupied = [logo.getBoundingClientRect()]
-      const place = (panel: HTMLElement) => {
+      const top = active ? bounds.top + 5 : 46
+      for (const panel of panels) {
+        if (panel.classList.contains('is-dragging')) continue
+        panel.style.translate = ''
+        // Outside Kätkö leave the default layout alone. Just recover shared
+        // offsets that would strand a menu outside this tab's viewport.
+        if (!active && !settings.panelOffsets[panel.dataset.panelId as V2PanelId]) continue
+        if (!active && panel === chat && getComputedStyle(panel).position === 'relative') continue
         const box = panel.getBoundingClientRect()
-        const maxX = innerWidth - box.width - 5
-        const maxY = limit - box.height
-        const x = Math.max(5, Math.min(box.x, maxX))
-        const y = Math.max(top, Math.min(box.y, maxY))
-        // Snap to the closest free side of the logo or the other menu.
-        const xs = [x, ...occupied.flatMap(o => [o.left - gap - box.width, o.right + gap])]
-        const ys = [y, ...occupied.flatMap(o => [o.top - gap - box.height, o.bottom + gap])]
-        const free = xs.flatMap(a => ys.map(b => new DOMRect(a, b, box.width, box.height)))
-          .filter(p => p.x >= 5 && p.x <= maxX && p.y >= top && occupied.every(o =>
-            p.x >= o.right + gap || p.right + gap <= o.left || p.y >= o.bottom + gap || p.bottom + gap <= o.top))
-        const score = (p: DOMRect) => Math.hypot(p.x - x, p.y - y) + 10 * Math.max(0, p.y - maxY)
-        const target = free.sort((a, b) => score(a) - score(b))[0]
-        if (!target) return box
+        const x = Math.max(5, Math.min(box.x, innerWidth - box.width - 5))
+        // The default room chat lives above the canvas buttons. A moved chat
+        // uses the same bottom-relative offsets as the other rooms.
+        const dock = active && panel === chat && !settings.panelOffsets.chat
+        const preferredY = !dock ? box.y : chat.querySelector('.v2-chat-box')
+          ? bounds.bottom + 5
+          : top + parseFloat(getComputedStyle(chat).getPropertyValue('--chat-top'))
+        const y = Math.max(top, Math.min(preferredY, innerHeight - box.height - 5))
         const zoom = Number(panel.style.zoom) || 1
-        panel.style.translate = `${(target.x - box.x) / zoom}px ${(target.y - box.y) / zoom}px`
-        occupied.push(target)
-        return target
+        panel.style.translate = `${(x - box.x) / zoom}px ${(y - box.y) / zoom}px`
       }
-      const menu = place(left)
-      const tools = place(right)
-      const bottom = Math.max(menu.bottom, tools.bottom)
-      const clearance = Math.max(0, Math.ceil(bottom + 5 - bounds.bottom))
-      bar.style.setProperty('--nav-clearance', `${clearance}px`)
-      row.scrollLeft = row.scrollWidth
+      if (active) row.scrollLeft = row.scrollWidth
     }
     const observer = new ResizeObserver(fit)
-    for (const element of [bar, left, right, logo]) observer.observe(element)
+    for (const element of [bar, ...panels]) observer.observe(element)
     window.addEventListener('resize', fit)
     fit()
     return () => {
       observer.disconnect()
       window.removeEventListener('resize', fit)
-      bar.style.removeProperty('--nav-clearance')
-      left.style.translate = right.style.translate = ''
+      for (const panel of panels) panel.style.translate = ''
     }
-  }, [active, settings])
-  return ref
+  }, [tab, settings, offset, chatOpen])
+  return { ref, logo: { offset, onMove } }
 }

@@ -7,6 +7,7 @@ import {
   setPanelScale,
   setPanelSize,
   useUiSettings,
+  type PanelOffset,
   type V2PanelId,
 } from './uiSettings'
 
@@ -27,17 +28,17 @@ function useViewport() {
 
 export function DraggablePanelV2({
   id,
+  moveOnly,
   label,
   className = '',
   editMode = false,
-  responsiveNav = false,
+  responsiveNav: responsive = false,
   baseTransform = '',
-  origin = 'center center',
+  origin: baseOrigin = 'center center',
   minWidth = 88,
   minHeight = 48,
   children,
 }: {
-  id: V2PanelId
   label: string
   className?: string
   editMode?: boolean
@@ -50,14 +51,20 @@ export function DraggablePanelV2({
   minWidth?: number
   minHeight?: number
   children: ReactNode
-}) {
+} & (
+  | { id: V2PanelId; moveOnly?: never }
+  | { id?: never; moveOnly: { offset: PanelOffset; onMove: (offset: PanelOffset) => void } }
+)) {
   const settings = useUiSettings()
+  const chatPin = id === 'chat' && settings.panelOffsets.chat?.viewport
+  const responsiveNav = responsive || !!chatPin
+  const origin = chatPin ? 'top left' : baseOrigin
   const vp = useViewport()
   const locked = settings.layoutLocked && !editMode
-  const showControls = editMode
-  const saved = settings.panelOffsets[id] ?? { x: 0, y: 0 }
-  const savedScale = settings.panelScales[id] ?? DEFAULT_PANEL_SCALE
-  const savedSize = settings.panelSizes[id]
+  const showControls = editMode && !moveOnly
+  const saved = moveOnly ? moveOnly.offset : settings.panelOffsets[id] ?? { x: 0, y: 0 }
+  const savedScale = (id && settings.panelScales[id]) ?? DEFAULT_PANEL_SCALE
+  const savedSize = id && settings.panelSizes[id]
 
   const [liveOffset, setLiveOffset] = useState<{ x: number; y: number } | null>(null)
   const [liveSize, setLiveSize] = useState<{ w?: number; h?: number } | null>(null)
@@ -74,6 +81,7 @@ export function DraggablePanelV2({
     startY: number
     originX: number
     originY: number
+    chatStart?: DOMRect
     curX: number
     curY: number
   } | null>(null)
@@ -131,6 +139,7 @@ export function DraggablePanelV2({
       startY: e.clientY,
       originX: saved.x,
       originY: saved.y,
+      chatStart: id === 'chat' ? boxRef.current?.getBoundingClientRect() : undefined,
       curX: saved.x,
       curY: saved.y,
     }
@@ -155,17 +164,28 @@ export function DraggablePanelV2({
     }
     dragRef.current = null
     setLiveOffset(null)
+    if (id === 'chat' && d.curX === d.originX && d.curY === d.originY) return
     const el = boxRef.current
+    // Remember the actual visible corner, not a displacement from each room's
+    // different bottom anchor. Capture the start before zoom/fit corrections.
+    if (id === 'chat' && d.chatStart && (d.curX !== d.originX || d.curY !== d.originY)) {
+      setPanelOffset('chat', {
+        viewport: true,
+        x: Math.max(5, Math.min(vp.w - d.chatStart.width - 5, d.chatStart.left + d.curX - d.originX)),
+        y: Math.max(51, Math.min(vp.h - d.chatStart.height - 5, d.chatStart.top + d.curY - d.originY)),
+      })
+      return
+    }
     let finalX = d.curX
     let finalY = d.curY
     if (el) {
       const rect = el.getBoundingClientRect()
       // A shared position may have been fitted to a smaller Kätkö viewport.
       // Commit the drag from its visible origin, not from an off-screen anchor.
-      if (responsiveNav && el.style.translate) {
+      if (el.style.translate) {
         const [dx, dy] = el.style.translate.split(' ').map(parseFloat)
         if (d.curX !== d.originX) finalX += (dx || 0) * zoom
-        if (d.curY !== d.originY) finalY += (dy || 0) * zoom
+        if (d.curY !== d.originY || (id === 'chat' && d.curX !== d.originX)) finalY += (dy || 0) * zoom
       }
       const pad = 44
       if (rect.right < pad) finalX += (pad - rect.right)
@@ -173,7 +193,9 @@ export function DraggablePanelV2({
       if (rect.bottom < pad) finalY += (pad - rect.bottom)
       if (rect.top > vp.h - pad) finalY -= (rect.top - (vp.h - pad))
     }
-    setPanelOffset(id, { x: finalX, y: finalY })
+    const offset = { x: finalX, y: finalY }
+    if (moveOnly) moveOnly.onMove(offset)
+    else setPanelOffset(id, offset)
   }
 
   function beginEdgeResize(edge: ResizeEdge, e: PointerEvent<HTMLElement>) {
@@ -248,7 +270,7 @@ export function DraggablePanelV2({
 
   function endEdgeResize(e: PointerEvent<HTMLElement>) {
     const r = resizeRef.current
-    if (!r || r.pointerId !== e.pointerId) return
+    if (!id || !r || r.pointerId !== e.pointerId) return
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId)
     }
@@ -262,7 +284,7 @@ export function DraggablePanelV2({
   }
 
   function handleWheelZoom(e: WheelEvent<HTMLElement>) {
-    if (!editMode) return
+    if (!id || !editMode) return
     e.preventDefault()
     e.stopPropagation()
     const step = e.deltaY < 0 ? 0.05 : -0.05
@@ -275,6 +297,7 @@ export function DraggablePanelV2({
 
   function resetThis(e: PointerEvent<HTMLElement> | MouseEvent<HTMLElement>) {
     e.stopPropagation()
+    if (moveOnly) return moveOnly.onMove({ x: 0, y: 0 })
     setPanelOffset(id, { x: 0, y: 0 })
     setPanelScale(id, DEFAULT_PANEL_SCALE)
     setPanelSize(id, null)
@@ -288,7 +311,7 @@ export function DraggablePanelV2({
 
   const style: CSSProperties = {
     transformOrigin: origin,
-    ...(responsiveNav ? { zoom } : {}),
+    ...(responsiveNav ? { zoom, '--panel-zoom': zoom } : {}),
     ...(transformParts.length ? { transform: transformParts.join(' ') } : {}),
     ...(activeSize?.w !== undefined ? { width: `${activeSize.w}px`, minWidth: `${minWidth}px`, maxWidth: 'calc(100vw - 24px)' } : {}),
     ...(activeSize?.h !== undefined ? { height: `${activeSize.h}px`, minHeight: `${minHeight}px`, maxHeight: 'calc(100dvh - 24px)' } : {}),
@@ -303,6 +326,7 @@ export function DraggablePanelV2({
       className={`v2-draggable ${className} ${editMode ? 'is-edit-mode' : ''} ${locked ? 'is-locked' : ''} ${liveOffset || isResizingNow ? 'is-dragging' : ''} ${hasSize ? 'has-custom-size' : ''}`}
       style={style}
       data-panel-id={id}
+      data-chat-pin={chatPin ? '1' : undefined}
       data-orientation={isVertical ? 'vertical' : 'horizontal'}
       onWheel={handleWheelZoom}
     >
@@ -339,7 +363,7 @@ export function DraggablePanelV2({
           onPointerUp={endDrag}
           onPointerCancel={endDrag}
           onDoubleClick={resetThis}
-          title={`Raahaa: ${label} · Rullaa hiirellä zoomataksesi (${Math.round(savedScale * 100)}%) · Tuplaklikkaus palauttaa`}
+          title={moveOnly ? `Raahaa: ${label} · Tuplaklikkaus palauttaa` : `Raahaa: ${label} · Rullaa hiirellä zoomataksesi (${Math.round(savedScale * 100)}%) · Tuplaklikkaus palauttaa`}
         />
       )}
 

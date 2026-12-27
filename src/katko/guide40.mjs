@@ -1,3 +1,4 @@
+import {panel53} from './layout53.mjs';
 import { leaders } from './combat.mjs';
 import { now42, clock42 } from './fort42trim.mjs';
 import { timer44, goal44 } from './quest44data.mjs';
@@ -21,36 +22,38 @@ export function signpost40(s, u, top) {
     y = top,
     h = small ? 40 : 54;
   if (w < 88) return;
-  let clock;
-  if (book.path === 43 && q && !ready) {
-    const due = timer44(s.g, q.id);
-    if (due) clock = clock42(due-now42(s));
-  }
-  logFrame(u, x, y, w, h);
-  icon(u.c, ready ? 'castle' : clock ? 'time' : 'log', x + 21, y + h / 2, 19, ready ? mint : gold);
-  const cap = q ? `${book.next + 1}/${chapters.length}  ·  ${q.name}` : 'Kaupungin kirja';
-  u.txt(
-    small ? (ready ? 'Lunasta palkinto' : clock ? `Opas · ${clock}` : 'Opas · Tehtävät') : cap,
-    x + 39,
-    y + (small ? h / 2 : 17),
-    small ? 13 : 15,
-    ready ? mint : gold,
-    'left',
-    w - 49,
-    true,
-  );
-  if (!small)
+  panel53(s,u,'guide','Tehtävät',{x,y,w,h},()=>{
+    let clock;
+    if (book.path === 43 && q && !ready) {
+      const due = timer44(s.g, q.id);
+      if (due) clock = clock42(due-now42(s));
+    }
+    logFrame(u, x, y, w, h);
+    icon(u.c, ready ? 'castle' : clock ? 'time' : 'log', x + 21, y + h / 2, 19, ready ? mint : gold);
+    const cap = q ? `${book.next + 1}/${chapters.length}  ·  ${q.name}` : 'Kaupungin kirja';
     u.txt(
-      ready ? 'Valmis  ·  Lunasta palkinto' : clock ? `Jäljellä · ${clock}` : q && book.path === 43 ? goal44(q) : q?.step || 'Tehtäväketju valmis',
+      small ? (ready ? 'Lunasta palkinto' : clock ? `Opas · ${clock}` : 'Opas · Tehtävät') : cap,
       x + 39,
-      y + 36,
-      13,
-      light,
+      y + (small ? h / 2 : 17),
+      small ? 13 : 15,
+      ready ? mint : gold,
       'left',
-      w - 47,
+      w - 49,
+      true,
     );
-  u.hit(x, y, w, h, 'Tehtäväopas', () => s.open('guide40'));
-  s.guideBox40 = { x, y, w, h };
+    if (!small)
+      u.txt(
+        ready ? 'Valmis  ·  Lunasta palkinto' : clock ? `Jäljellä · ${clock}` : q && book.path === 43 ? (s.g.strategy46&&q.id==='recruit'?'Kasarmi → Värvää':goal44(q)) : q?.step || 'Tehtäväketju valmis',
+        x + 39,
+        y + 36,
+        13,
+        light,
+        'left',
+        w - 47,
+      );
+    u.hit(x, y, w, h, 'Tehtäväopas', () => s.open('guide40'));
+    s.guideBox40 = { x, y, w, h };
+  });
 }
 function wrap(c, value, max) {
   c.font = '600 14px Segoe UI,sans-serif';

@@ -70,7 +70,7 @@ const goods = {
     recipe: { title: 'Tori  ·  yhden yrtin osto', inputs: { gold: prices.herb }, outputs: { herb: 1 } },
   },
   seal: {
-    source: `Valtaa uusi rajalinna. Avaa Puolustus → Linnat ja suojavalat.`,
+    source: `Valtaa uusi rajalinna. Avaa Puolustus → Linnojen kehitys ja suoja.`,
     use: `Valitun linnan seuraavassa piirityspuolustuksessa jokainen ryhmä saa +${wardPower43} kilpeä. Vala kuluu eikä muuta sankarin arvoja.`,
     recipe: { title: recipes.ward43[0], inputs: recipes.ward43[1], outputs: { shield: 1 } },
     map: true,
@@ -200,7 +200,7 @@ export function lesson42(g, q, now = g.last) {
         'compass',
         [
           'Valitse kartalta lähellä oleva vapaa ruutu ja paina Ratsasta. Myös kaksoisnapsautus toimii.',
-          'Liike kuluttaa LP:tä. Lepää eväällä tai valitse Lopeta vuoro. Myös viholliset liikkuvat vuoron vaihtuessa.',
+          g.strategy46?'Tiet säästävät LP:tä. Liike palautuu 24 tunnin välein.':'Liike kuluttaa LP:tä. Lepää eväällä tai valitse Lopeta vuoro. Myös viholliset liikkuvat vuoron vaihtuessa.',
           'Palaa Kaupunki-painikkeesta tai M-näppäimellä lunastamaan palkinto.',
         ],
         `${g.ap} LP  ·  ${g.stock.food} evästä  ·  kauden vaihtaa pelin omistaja`,

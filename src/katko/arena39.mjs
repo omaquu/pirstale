@@ -33,6 +33,7 @@ uniform sampler2DShadow shade;
 uniform float time;
 uniform int zone;
 uniform vec3 board;
+uniform vec2 landscape; // terrain texture offset and tidal bank
 uniform vec4 cut[16];uniform int cuts;
 uniform bool wall;
 out vec4 frag;
@@ -46,7 +47,7 @@ void main(){
  vec3 n=normalize(cross(dFdx(pos),dFdy(pos)));
  vec3 a=albedo;
  vec2 xz=pos.xz;
- vec3 brush=texture(ground,xz*.092+.5).rgb;
+ vec3 brush=texture(ground,xz*.092+.5+landscape.x*vec2(.73,.41)).rgb;
  float fleck=brush.g-.5;
  float key=sun(pos);
  vec3 ray=normalize(vec3(-.68,1.,-.42));
@@ -69,7 +70,18 @@ void main(){
    if(zone==2&&brush.b>.61)a=mix(a,vec3(.18,.32,.36)+.07*sin(pos.x*8.+pos.z*29.+time),smoothstep(.61,.71,brush.b));
    float shadePatch=.878+.11*sin(pos.x*.99-pos.z*.69+brush.r*.67)+.07*cos(pos.x*1.32+pos.z*1.48);
    a*=shadePatch*(.938+fleck*.77);
-   intensity=.84;
+   // The centre-to-junction faces catch the same key as the scenery.
+   float crest=smoothstep(.03,.44,pos.y);
+   a*=mix(vec3(1.),vec3(1.17,1.14,1.04),crest);
+   intensity=clamp(.84+1.6*(dot(n,ray)-ray.y),.16,1.13);
+   if(landscape.y>0.){
+     float bank=-path.y+.33*fleck+.09*sin(path.x*2.7+landscape.x*6.);
+     float surf=sin(31.*bank+3.*brush.r+time*1.3);
+     vec3 pool=mix(vec3(.18,.48,.51),vec3(.055,.185,.27),smoothstep(3.64,4.87,bank));
+     pool+=vec3(.36,.43,.39)*smoothstep(.72,1.,surf)*(1.-smoothstep(3.63,4.44,bank));
+     a=mix(a,vec3(.76,.67,.47),.52*smoothstep(2.84,3.54,bank));
+     a=mix(a,pool,smoothstep(3.52,3.76,bank));
+   }
  }else{
    if(surface==2)a*=.12+texture(blocks,vec2(st.x,-st.y)*.86).r*1.55;
    else if(surface==3)a*=.65+.37*fract(st.y*47.)+.14*fract(st.x*37.);
@@ -169,7 +181,7 @@ function make(gl){
  const resolved=document.createElement('canvas');
  let cache,model;
  function prepare(b,l){
-  const key=[l.upright,zone39(b),b.siteKind,b.blocks,b.siege?.defender,b.siege?.walls,b.siege?.people,b.siege?.level].join(':');
+  const key=[l.upright,zone39(b),b.siteKind,b.blocks,b.field50?.kind,b.field50?.seed,l.hills?.key,b.siege?.breach,b.siege?.defender,b.siege?.walls,b.siege?.people,b.siege?.level].join(':');
   if(cache!==key){cache=key;model=quarry39(b,l);stone.set(model.data);model.data=null}
  }
  function draw(engine,u,l,b,poses,t,grid,legal){
@@ -210,6 +222,8 @@ function make(gl){
   [o.lo,o.hi,o.earth].forEach((loc,j)=>gl.uniform3fv(loc,rgb39(pal[j])));
   gl.uniform1i(o.zone,['grass','forest','swamp','ash','cave','snow','desert','ember'].indexOf(zone39(b)));
   gl.uniform3f(o.board,+l.upright,+(wallColumn(b)>=0),wallColumn(b)-5);
+  const terrain=b.siege||b.field50?.kind==='siege'?null:b.field50;
+  gl.uniform2f(o.landscape,((terrain?.seed??0)%65536)/65536,+(terrain?.kind==='shore'));
   gl.uniform1i(o.wall,0);stone.draw(0,scenery);
   const blit=()=>{u.c.save();u.c.resetTransform();u.c.drawImage(screen,0,0,width,height);u.c.restore()};
   lines.draw(grid,l);gl.useProgram(o.p);
@@ -222,7 +236,7 @@ function make(gl){
     const depth=m[3]*x+m[7]*y+m[11]*z+m[15];
     cut.push(u*ratio,h-v*h/l.H,d*scale*ratio,1.04-2/(depth+.27));
   }
-  for(const a of poses)aperture(a.x,a.z,a.root??.32,.56);
+  for(const a of poses)aperture(a.x,a.z,a.root??(a.lift+.32),.56);
   if(wallColumn(b)>=0){
     const gate=33+wallColumn(b);
     if(legal.has(gate))aperture(...l.cell(gate),0,-.41);

@@ -1,10 +1,9 @@
 import { adjacent37 } from './nav37.mjs';
 import { mountHeight, separateMount } from './perf38-marks.mjs';
 import { horse } from './gait37.mjs';
-import { art, dim } from './relief.mjs';
+import { art, mapRides, dim } from './relief.mjs';
 import { coords, height } from './land.mjs';
 const facing = new Map();
-const colors = ['#ff5556', '#61afff', '#4ff295'];
 function sail(c, s, t, index, dir) {
   c.strokeStyle = '#e2f8fcb0';
   c.lineWidth = 1.5;
@@ -31,7 +30,7 @@ export function riders(c, g, team, walk, project, zoom, time, wind = 1, hits = [
   const mounted = [];
   for (const h of team) {
     const index = h.index,
-      skin = index % colors.length,
+      skin = index % 3,
       active = index === g.leader,
       motion = active ? walk : null,
       [a, b] = motion || coords(h.at);
@@ -66,16 +65,10 @@ export function riders(c, g, team, walk, project, zoom, time, wind = 1, hits = [
     c.save();
     c.translate(X, Y);
     const step = motion ? (motion.phase * 1.3) % 1 : -1;
-    c.fillStyle = '#0a081a75';
-    c.strokeStyle = active ? '#ffde87' : colors[skin];
-    c.lineWidth = 1.6;
-    c.beginPath();
-    c.ellipse(0, -2, size * 0.37, size * 0.121, 0, 0, 7);
-    c.fill();
-    c.stroke();
     // The mounted atlas has three cloak colours, not one row per physical Hero.
     if (sea) sail(c, size, time, skin, dir);
-    else horse(c, art[`ride${skin}_${dir}`], size, time, motion, wind, dir);
+    else horse(c, mapRides[`ride${skin}_${dir}`], size, time, motion, wind, dir,
+      project.sunOffset, 'player', g.people, g.strategy46?.flag51);
     c.restore();
     mounted.push({ index, dir, sea, step, x: X, y: Y, size });
   }

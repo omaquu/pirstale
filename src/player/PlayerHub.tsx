@@ -164,7 +164,15 @@ export default function PlayerHub() {
   // The loading screen stays until the scene has drawn and every file is in; then the intro glides in.
   const [casinoLoaded, setCasinoLoaded] = useState(false)
   const [tab, setTab] = useState(activeTab)
-  const navRef = useKatkoNavigation(tab === 'hideout' && useV2Ui, uiSettings)
+  const { ref: navRef, logo } = useKatkoNavigation(tab, uiSettings, v2RoomChatOpen)
+  function resetLayout() {
+    if (tab === 'hideout') {
+      logo.onMove({ x: 0, y: 0 })
+      const iframe = document.querySelector<HTMLIFrameElement>('.katko43-frame')
+      if (iframe) iframe.contentWindow?.postMessage({type:'katko-layout-reset'},location.origin)
+    }
+    resetPanelOffsets()
+  }
   useEffect(() => {
     if (tab !== 'market' || auctionVisible) return
     const timer = window.setTimeout(() => setAuctionVisible(true), 650)
@@ -605,7 +613,7 @@ export default function PlayerHub() {
   const nonBattleRoomContent = tab !== 'battle' ? (
     <div className="lobby-room" data-hideout={tab === 'hideout' ? '1' : undefined} key={tab}>
       {tab === 'hideout' && <Suspense fallback={<p role="status">Avataan Usvakätköä…</p>}>
-        <Katko43 key={save.profile} />
+        <Katko43 key={save.profile} layoutEditMode={layoutEditMode} />
       </Suspense>}
       {tab === 'workshop' && <Suspense fallback={<p role="status">Avataan korttipajaa.</p>}>
         {useV2Ui ? (
@@ -892,7 +900,7 @@ export default function PlayerHub() {
           {layoutEditMode && (
             <div className="v2-layout-edit-bar" role="region" aria-label="Asettelun muokkaus">
               <span>✥ Raahaa siirtääksesi · Vedä reunoista muotoa · Rullaa hiirellä zoomataksesi · Tuplaklikkaus palauttaa</span>
-              <button type="button" className="v2-btn-obsidian" onClick={() => resetPanelOffsets()}>
+              <button type="button" className="v2-btn-obsidian" onClick={resetLayout}>
                 ↺ Palauta oletukset
               </button>
               <button type="button" className="v2-btn-gold" onClick={() => setLayoutEditMode(false)}>
@@ -904,9 +912,15 @@ export default function PlayerHub() {
           <header ref={navRef} className="v2-top-chrome">
             {tab === 'hideout' && <canvas className="katko43-sky" aria-hidden="true" />}
             <div className="v2-top-left-col">
-              <div className="v2-brand-logo">
-                <img src={pirstaleLogo} alt="Pirstale" />
-              </div>
+              {tab === 'hideout' ? (
+                <DraggablePanelV2 moveOnly={logo} responsiveNav label="Pirstale" className="v2-brand-logo" editMode={layoutEditMode}>
+                  <img src={pirstaleLogo} alt="Pirstale" draggable={false} />
+                </DraggablePanelV2>
+              ) : (
+                <div className="v2-brand-logo">
+                  <img src={pirstaleLogo} alt="Pirstale" />
+                </div>
+              )}
 
               <DraggablePanelV2
                 id="topLeft"
@@ -1055,9 +1069,10 @@ export default function PlayerHub() {
             </div>
           )}
 
-          {tab !== 'battle' && tab !== 'hideout' && (
+          {tab !== 'battle' && (
             <DraggablePanelV2
               id="chat"
+              responsiveNav={tab === 'hideout'}
               label="Live-chat"
               className={`v2-floating-chat-anchor ${uiSettings.chatPosition === 'left' ? 'is-left' : 'is-right'}`}
               origin={uiSettings.chatPosition === 'left' ? 'bottom left' : 'bottom right'}
@@ -1090,6 +1105,7 @@ export default function PlayerHub() {
           onToggleMusic={toggleMusicMuted}
           layoutEditMode={layoutEditMode}
           onToggleLayoutEdit={() => setLayoutEditMode((v) => !v)}
+          onResetLayout={tab === 'hideout' ? resetLayout : undefined}
         />
       </>
     )

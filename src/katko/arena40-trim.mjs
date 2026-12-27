@@ -22,7 +22,9 @@ export function trim40(u,s){
       part.c.clearRect(x-4,y-4,w+8,h+8);
       draw(part);memo.slots.set(index,item={cv,stamp});
     }
-    c.save();c.resetTransform();c.drawImage(item.cv,left,top);c.restore();
+    // Tiles are already at backing resolution; retain the HUD translation.
+    const {e,f}=c.getTransform();
+    c.save();c.resetTransform();c.drawImage(item.cv,left+e,top+f);c.restore();
   }
   function plate(x,y,w,h,tone=0){
     cache('plate'+tone,x,y,w,h,v=>v.plate(x,y,w,h,tone));

@@ -14,7 +14,17 @@ const shades={
  cave:[0x162230,0x435360,0x544442,0x1a3244,0x434356,'ironCourt'],
 };
 export const zone39=b=>b.siege?.people==='ember'?'ember':b.siteKind==='cave'?'cave':b.biome?.id??'grass';
-export const palette39=b=>shades[zone39(b)]??shades.grass;
+const localShades={
+ grove:shades.forest,dune:shades.desert,snow:shades.snow,
+ shore:[0x46685d,0xc0ba83,0xb39362,0x235647,0x636e6f,'glade'],
+ pass:[0x464e3c,0xa7b36d,0x967955,0x23433b,0x77757b,'court'],
+ crag:[0x403943,0x897755,0x865434,0x414037,0x615762,'ironCourt'],
+};
+export const palette39=b=>{
+ const zone=zone39(b),kind=b.field50?.kind;
+ if(!b.siege&&zone!=='cave'&&zone!=='ember'&&zone!=='ash'&&localShades[kind])return localShades[kind];
+ return shades[zone]??shades.grass;
+};
 export const rgb39=color;
 export class Quarry{
   // Keep the staging buffer in its final VBO layout, without a growing
@@ -110,11 +120,19 @@ function fortress(m,b,l,col){
   }
   for(const s of [-1,1]){
     const end=side<0&&s>0?3.16:3.4;
-    m.box(0,s*2.08,-.035,.345,2.52,wallY+.035,stone,2);
-    m.box(0,s*2.08,-.035,.46,2.54,.18,stone,2);
-    m.box(0,s*2.08,wallY-.064,.42,2.54,.082,cap);
+    const broken=b.siege.breach!=null&&s===-1;
+    for(const [z,len] of broken?[[1.11,.58],[2.99,.70]]:[[2.08,2.52]]){
+      m.box(0,s*z,-.035,.345,len,wallY+.035,stone,2);
+      m.box(0,s*z,-.035,.46,len+.02,.18,stone,2);
+      m.box(0,s*z,wallY-.064,.42,len+.02,.082,cap);
+    }
+    if(broken)for(const edge of [1.4,2.64])for(let n=0;n<11;n++){
+      const x=.22*sin(n*5),z=-edge+.11*cos(n*4);
+      m.box(x,z,-.022,.09+.07*abs(x),.104,.06+.064*(n%3),n%3?stone:cap,2,n*1.7);
+    }
     for(let i=0;i<12;i++){
       const z=s*(.87+.216*i);
+      if(broken&&abs(z)>1.4&&abs(z)<2.64)continue;
       for(const q of [-1,1])m.box(.155*q,z,wallY,.102,.127,.142,stone,2);
       if(i%3===0){m.box(-.181,z,0,.146,.122,wallY-.09,stone,2);m.box(-.19,z,wallY-.134,.16,.135,.05,cap)}
     }
@@ -128,7 +146,7 @@ function fortress(m,b,l,col){
       m.box(x,s*.661,wallY-.04,.088,.202,.085,cap);
       m.box(x,s*.661,.005,.1,.211,.106,cap,2);
     }
-    for(const row of [1.53,2.77]){
+    for(const row of broken?[1.32,2.77]:[1.53,2.77]){
       const x=-.246,z=s*row;
       m.box(x,z,.1,.068,.134,wallY*.69,stone,2);
       m.box(x,z,.04,.113,.163,.118,cap,2);
@@ -154,17 +172,24 @@ function fortress(m,b,l,col){
 }
 export function quarry39(b,l){
   const m=new Quarry(70000),zone=zone39(b),[,grass,,tree,rock]=palette39(b);
-  const cave=zone==='cave', snow=zone==='snow', dry=zone==='desert'||zone==='ash'||zone==='ember';
+  const kind=b.siege?null:b.field50?.kind,shore=kind==='shore',crag=kind==='crag',grove=kind==='grove';
+  const cave=zone==='cave',snow=zone==='snow'||kind==='snow',dry=kind==='dune'||zone==='desert'||zone==='ash'||zone==='ember';
   const col=wallColumn(b),wide=l.upright?4:6.1,deep=l.upright?6:3.85;
-  let seed=1234567; const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
-  const height=(x,z)=>{
+  let seed=kind&&kind!=='siege'?b.field50.seed>>>0:1234567; const rand=()=>((seed=Math.imul(seed,1664525)+1_013_904_223>>>0)/4294967296);
+  const baseHeight=(x,z)=>{
+    if(shore&&(l.upright?x:z)<-3.5)return -.017;
     const d=min(1,max(0,abs(x)-wide,-z-deep));
     return d*d*(.24+.19*sin(x*2+z)+.12*sin(z*1.87-x*3))-.017;
   };
   for(let j=-Math.ceil((deep+1.07)*4);j<38;j++)for(let i=-60;i<60;i++){
-    const at=(u,v)=>[u/4,height(u/4,v/4),v/4];
+    if(l.hills&&abs(i+.5)<wide*4&&abs(j+.5)<deep*4)continue;
+    const at=(u,v)=>[u/4,baseHeight(u/4,v/4),v/4];
     m.quad(at(i,j),at(i+1,j),at(i+1,j+1),at(i,j+1),0xffffff,0);
   }
+  if(l.hills)for(const {center,ring} of l.hills.mesh){
+    for(let k=0;k<6;k++)m.tri(center,ring[k],ring[(k+1)%6],0xffffff,0);
+  }
+  const height=l.hills?(x,z)=>abs(x)<=wide&&abs(z)<=deep?l.ground(x,z):baseHeight(x,z):baseHeight;
   const land=m.data.length/9;
   function outcrop(x,z,y,r,h,gem=false){
     const n=gem?5:9,turn=rand()*6,dx=(rand()-.5)*r;
@@ -199,11 +224,14 @@ export function quarry39(b,l){
   }
   // Keep the skyline broken: shadowed stands flank an open pass, with cropped
   // rock shelves in the near corners, well outside the interactive cells.
-  for(let i=0;i<211;i++){
+  const density=shore?114:grove?254:kind==='meadow'?148:211;
+  const stoneRate=crag?.95:kind==='pass'?.65:shore?.48:grove?.085:.19;
+  for(let i=0;i<density;i++){
     const rear=i<119,x=rear?(rand()-.5)*24:(wide+.4+rand()*3.8)*(rand()<.5?1:-1),z=rear?-deep-.47-rand()*.98:(rand()-.55)*12;
     const y=height(x,z)-.105, k=rear?.116+.47*abs(sin(x*.51)):.36+rand()*.82;
-    if(cave||dry||rand()<.19)outcrop(x,z,y,.21+rand()*.39,k*(.35+rand()*(cave?1.74:dry?1.2:.49)),(cave||b.siteKind==='shards'||b.siteKind==='ore')&&rand()<.27);
-    else pine(x,z,y,k*(.58+rand()*(zone==='forest'?1.64:.98)));
+    if(shore&&(l.upright?x:z)<-3.68&&rand()<.88)continue;
+    if(cave||dry||rand()<stoneRate)outcrop(x,z,y,.21+rand()*.39,k*(.35+rand()*(cave?1.74:dry||crag?1.2:.49)),(cave||b.siteKind==='shards'||b.siteKind==='ore')&&rand()<.27);
+    else pine(x,z,y,k*(.58+rand()*(grove||zone==='forest'?1.64:.98)));
   }
   if(dry){
     // Distant terraced red sandstone beyond the lip of the dune.
@@ -236,8 +264,13 @@ export function quarry39(b,l){
   }
   for(let j=0;j<2000;j++){
     const x=(rand()-.5)*(2*wide+3),z=(rand()-.5)*(2*deep+2);
+    if(shore&&(l.upright?x:z)<-3.35)continue;
     if(abs(z)<.39||abs(x)<wide-.4&&abs(z)<deep-.33&&rand()<.85)continue;
-    const y=height(x,z),h=.033+rand()*.086;
+    const y=height(x,z),h=(.033+rand()*.086)*(dry||snow||crag?.48:1);
+    if(kind==='meadow'&&rand()<.22){
+      const bud=rand()<.6?0xffdc82:0xf2e5e2;
+      m.tri([x-.026,y+h,z],[x+.026,y+h,z],[x,y+h+.056,z],bud);
+    }
     for(let i=0;i<4;i++){
       const a=rand()-.5;
       m.tri([x-.018,y,z],[x+.018,y,z+.024],[x+a*h*1.78,y+h*(1+rand()),z+.04],color(grass,.57+rand()*.56));
@@ -249,7 +282,7 @@ export function quarry39(b,l){
     const [x,z]=l.cell(i);
     for(let j=0;j<11;j++){
       const u=j?tau*j/10:0,r=j?.19+rand()*.134:0;
-      outcrop(x+r*cos(u),z+r*sin(u),-.028,j?.08+rand()*.09:.263,j?.1+rand()*.17:.49,j<3&&['ore','shards','cave'].includes(b.siteKind));
+      outcrop(x+r*cos(u),z+r*sin(u),(l.ground?.(x+r*cos(u),z+r*sin(u))??0)-.028,j?.08+rand()*.09:.263,j?.1+rand()*.17:.49,j<3&&['ore','shards','cave'].includes(b.siteKind));
     }
   }
   if(col!==-1)fortress(m,b,l,col);

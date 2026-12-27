@@ -1,7 +1,10 @@
 import { keepName45, plans, activeSite, lvl, lacking } from './plant.mjs';
 import { lines, items, towers } from './data.mjs';
 import { proposal } from './intent35.mjs';
-import { buildTime, full, capacity, lots } from './depot.mjs';
+import { buildingCost46, income46 } from './economy46.mjs';
+import { can } from './idle.mjs';
+export { wallPlan46 } from './idle.mjs';
+import { buildTime, cycleTime, full, capacity, lots } from './depot.mjs';
 // Pure projections. Never reserve stock, speed a clock or grant loot from a HUD frame.
 export function shipment(g, key) {
   if (!lines[key]) return null;
@@ -33,6 +36,15 @@ export function shipment(g, key) {
     }[state],
   };
 }
+// The original proposal supplies all siting and prerequisite checks. For an
+// empty plot its fixed 0.45 material check is replaced by the strategy price.
+export function proposal46(g, plot, key) {
+  if (!g.strategy46 || lvl(g,key)) return proposal(g,plot,key);
+  const q = proposal({...g,stock:plans[key][1]},plot,key);
+  q.cost = buildingCost46(key,1);
+  if (!q.reason && !can(g,q.cost)) q.reason='Raaka-aineita puuttuu';
+  return q;
+}
 export function docket(g, key, plot) {
   const n = lvl(g, key),
     site = activeSite(g, key),
@@ -41,6 +53,10 @@ export function docket(g, key, plot) {
   const detail = (level) => {
     const cap = level * 2 + 4;
     let effect = 'Portin torjunta  +' + level;
+    if (g.strategy46 && key==='castle') {
+      const p=income46(g,level);
+      effect=`+${p.gold} kuparia, +${p.ore} malmia, +${p.food} evästä / h · +${p.crystal} ${level===1?'voimakide':'voimakidettä'} / 6 h`;
+    }
     if (key in towers)
       effect = `Parvi +${level * (3 + towers[key][2])}  ·  Murtajat +${level * (3 + towers[key][3])}`;
     if (line)
@@ -49,10 +65,10 @@ export function docket(g, key, plot) {
           ? `${4 * level} / laji`
           : Object.entries(line[3])
               .map(([id, count]) => `${count * level} × ${items[id]}`)
-              .join(' + ')) + ` / ${5 * line[1]} s`;
+              .join(' + ')) + ` / ${cycleTime(g,line[1])}`;
     return { level, effect, capacity: line ? cap : null };
   };
-  const next = n >= 5 ? null : { ...detail(n + 1), ...proposal(g, plot, key), ms: buildTime(key, n + 1) };
+  const next = n >= 5 ? null : { ...detail(n + 1), ...proposal46(g, plot, key), ms: buildTime(key, n + 1, g) };
   return { key, plot, name: key==='castle' ? keepName45(n) : base[0], current: n ? detail(n) : null, next, site, shipment: shipment(g, key) };
 }
 export function panelBounds(W, H, point) {

@@ -1,3 +1,6 @@
+import {fort39} from './fort39.mjs';
+import {cover49} from './siege39.mjs';
+import {coords,site} from './land.mjs';
 import {gateWave44} from './gateWave44.mjs';
 import {defense44} from './game.mjs';
 import {hero43,campaignCards} from './force35.mjs';
@@ -22,7 +25,8 @@ export function defenseMenu44(s,row){
     const p=defense44(g,d),hero=hero43(g,p.leader)?.name??'Ei päällikköä';
     const party=p.kind==='hero',role=party?'Retki':'Linna';
     const source=p.kind==='mine'?' · '+(s.seats42?.find(t=>t.id===p.castle)?.name??'lähin linna'):'';
-    const who=`${role} · ${hero}${source}`;
+    const walls=g.strategy46&&p.kind==='castle'?fort39(g,site(...coords(d.at),g.seed)).walls:0;
+    const who=`${role} · ${hero}${source}`+(walls?` · Muuri +${cover49(walls)} kilpeä / ryhmä`:'');
     const wave=gateWave44(g,d);
     const opposition=wave?`${d.attacker} · ${wave.reduce((n,v)=>n+v,0)} hyökkääjää`:d.attacker;
     if(p.ready){

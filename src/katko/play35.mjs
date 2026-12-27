@@ -1,3 +1,7 @@
+import {begin53,dialog53} from './layout53.mjs';
+import {bindLayout53,overlay53} from './layoutInput53.mjs';
+import {deck53,drop53} from './layoutDeck53.mjs';
+import {phase47} from './daily47.mjs';
 import {loadUnits43} from './units43.mjs';
 import {townReady} from './town35.mjs';
 import {castlesReady} from './map35-paint.mjs';
@@ -5,7 +9,7 @@ import {account43,route43} from './live43.mjs';
 import {enlist43,prepareEnlist43} from './enlist43.mjs';
 import {seats42} from './roster42.mjs';
 import { timeFrame41 } from './cycle41.mjs';
-import { formation40, formationHeight40, drop40 } from './formation40.mjs';
+import {formationHeight40} from './formation40.mjs';
 import { promenade40 as walkers40 } from './streets40.mjs';
 import { send as transact, demo } from './client.mjs';
 import { sidebarWidth } from './sidebar36.mjs';
@@ -38,6 +42,7 @@ const s = {
   dev: false,
   ride(id) {
     if (!id || s.attack38 || s.busy || s.anim || s.m || !s.map || s.model || s.g.battle || s.sideOpen) return;
+    if(phase47(s.g)!=='open')return s.open(s.g.pending.length?'defend':'day47');
     s.select(id);
     if (inReach(s.g, id)) {
       const kind = waypoint(s.g, id).p?.kind;
@@ -49,6 +54,7 @@ const s = {
     const path = trail(s.g, s.g.at, id);
     if (!path.length) return tell('Kohteeseen ei ole kulkukelpoista reittiä.');
     const end = path.filter((p) => p.n <= s.g.ap).at(-1);
+    if (!end && s.g.strategy46)return s.open('day47');
     if (!end) return tell('Liikepisteet eivät riitä.');
     return send('travel', end === path.at(-1) ? id : end.id);
   },
@@ -153,7 +159,7 @@ function prepareRoster41(){
 function mount() {
   if (s.map && !s.g.battle && !s.g.lost && !s.model) {
     if (!cv.isConnected) {
-      cv.style.width = innerWidth - sidebarWidth(innerWidth, innerHeight) + 'px';
+      cv.style.width = (s.g?.strategy46?innerWidth:innerWidth-sidebarWidth(innerWidth,innerHeight))+'px';
       game.prepend(cv);
       bindRealm(
         cv,
@@ -197,7 +203,7 @@ function tell(msg) {
   s.log.length = Math.min(25, s.log.length);
 }
 async function send(k, a, b, after) {
-  if(['endday','campday','day'].includes(k) && s.g?.pending?.length && !s.g.battle){s.open('defend');dirty=true;return}
+  if(['endday','dawn47','campday','day'].includes(k) && s.g?.pending?.length && !s.g.battle){s.open('defend');dirty=true;return}
   if (s.busy || s.anim) return;
   s.busy = true;
   if (k === 'assault') {
@@ -210,9 +216,10 @@ async function send(k, a, b, after) {
     const old = s.g,
       route = k === 'travel' || k === 'assault' ? trail(old, old.at, a) : null,
       requested = s.target,
-      { g, elapsed, reply, market,reset42,trade42,packOffer,patrolEndsAt,vault43,selectionOwner43,season,surrender44 } = await transact({ k, a, b, rev: old?.rev });
+      { g, elapsed, reply, market,reset42,trade42,packOffer,patrolEndsAt,vault43,selectionOwner43,season,surrender44,strategyMode51 } = await transact({ k, a, b, rev: old?.rev, ...(k==='enlist43'?{flag51:s.enrolling?.flag51}:{}) });
     if(!g){
       prepareEnlist43(s,selectionOwner43,season,vault43,patrolEndsAt,false);
+      s.enrolling.classic51=!strategyMode51;
       s.map=false;s.auto=false;s.model=null;s.attack38=null;s.target=null;s.walk=null;
       if(cv.isConnected)cv.remove();
       s.g=null;s.close();
@@ -298,7 +305,9 @@ async function send(k, a, b, after) {
     if(!old&&!demo&&!g.battle&&!g.lost&&g.realm42&&!s.map&&(!g.rev||k==='enlist43'))s.open('guide40');
     if (k === 'sync' && elapsed >= 60000 && !g.battle && !s.m) s.open('report');
     if (g.battle && !old?.battle) {s.close();s.until=0;s.msg=''}
-    if (!['power', 'potion', 'sync'].includes(k)) s.choice = 0;
+    // A move into range is still the same unit's turn. Keep the chosen order.
+    const walking=k==='act'&&g.battle?.field50&&g.battle.moved&&g.battle.events?.length===1&&g.battle.events[0].op==='walk';
+    if (!walking && !['power', 'potion', 'sync'].includes(k)) s.choice = 0;
     const unit=vault43?.unit??s.vaultUnit43;
     if(vault43||unit!=null){
       s.vaultUnit43=null;
@@ -320,6 +329,10 @@ async function send(k, a, b, after) {
     s.launch40 = false;
     const until = s.g?.construction.map((j) => j.end - s.g.last) ?? [];
     if(s.g?.drills?.length)until.push(s.g.drills[0].next-s.g.last);
+    for(const job of s.g?.revival51??[])if(job.end>s.g.last)until.push(job.end-s.g.last);
+    for(const wing of s.g?.strategy46?.wings??[])if(wing.end>0)until.push(wing.end-s.g.last);
+    const dawn=s.g?.strategy46?.daily47?.next;
+    if(dawn>s.g?.last)until.push(dawn-s.g.last);
     nextSync = performance.now() + Math.max(s.error?1500:100, Math.min(account43?5000:1500, ...until));
     dirty = true;
   }
@@ -330,7 +343,7 @@ function resize() {
   s.drag40 = null;
   s.mx = s.my = -500;
   s.overCard41=null;
-  cv.style.width = innerWidth - sidebarWidth(innerWidth, innerHeight) + 'px';
+  cv.style.width = (s.g?.strategy46?innerWidth:innerWidth-sidebarWidth(innerWidth,innerHeight))+'px';
   s.sideOpen = false;
   sizeHud();
   dirty = true;
@@ -357,7 +370,11 @@ const pick = (x, y) => {
       if(has(lifted.info))return lifted.info;
       if(has(lifted))return lifted;
     }
-    return s.areas.findLast(has);
+    const picked=s.areas.findLast(has);
+    // A moved command band can cover playable hexes. Do not select through it.
+    if(picked&&!picked.panel53&&!s.m&&s.g?.battle&&s.layout53?.panels.some(p=>(p.dx||p.dy)&&has(p))&&
+       /^(Hyökkää|Hoida|Liiku) \d+$/.test(picked.title))return null;
+    return picked;
   },
   block = (e) => {
     e.preventDefault();
@@ -367,6 +384,11 @@ let down,
   ignoreUntil = 0,
   dirty = true,
   last = 0;
+bindLayout53(s,game,()=>{
+  down=null;s.mx=s.my=-500;s.focus=-1;
+  s.raisedHit41=s.overCard41=s.drag40=s.exchange40=null;
+  dirty=true;
+});
 addEventListener('resize', resize);
 addEventListener(
   'pointermove',
@@ -409,7 +431,7 @@ addEventListener(
       !s.model &&
       !s.m &&
       s.city40?.span > 0 &&
-      (!down.area ||
+      !down.area?.panel53 && (!down.area ||
         s.plots?.some((q) => Math.abs(q.x - down.x) < q.w * 0.5 && down.y <= q.y && down.y > q.y - q.h))
     )
       s.pan = Math.min(1, Math.max(-1, down.pan + ((down.x - s.mx) * 2) / Math.max(1, s.city40.span)));
@@ -476,7 +498,7 @@ addEventListener(
     down = null;
     if (s.drag40) {
       try {
-        if (!s.map && !s.m && !s.g?.battle) drop40(s, e.clientX, e.clientY);
+        if (!s.map && !s.m && !s.g?.battle) drop53(s, e.clientX, e.clientY);
       } finally {
         s.drag40 = null;
         game.style.cursor=pick(e.clientX,e.clientY)?.title?'pointer':'default';
@@ -515,7 +537,7 @@ addEventListener(
       s.sideOpen ||
       s.attack38 ||
       (s.dev && pick(e.clientX, e.clientY)) ||
-      (s.map && !s.g?.battle && e.clientX > innerWidth - sidebarWidth(innerWidth, innerHeight))
+      (s.map && !s.g?.battle && (s.g?.strategy46 ? !s.m && pick(e.clientX,e.clientY) : e.clientX > innerWidth - sidebarWidth(innerWidth, innerHeight)))
     ) {
       block(e);
       return;
@@ -529,7 +551,7 @@ addEventListener(
   { capture: true, passive: false },
 );
 addEventListener('keydown', (e) => {
-  if (!s.g || s.g.lost || e.ctrlKey || e.altKey || e.metaKey) return;
+  if (s.layout53?.editing || !s.g || s.g.lost || e.ctrlKey || e.altKey || e.metaKey) return;
   const k = e.key.toLowerCase();
   dirty = true;
   if (s.drag40) {
@@ -576,7 +598,7 @@ addEventListener('keydown', (e) => {
     else if (!s.g.battle) s.open('realm');
     return;
   }
-  if(s.m?.tab==='train41'&&['arrowleft','arrowright'].includes(k)){
+  if(['train41','album46'].includes(s.m?.tab)&&['arrowleft','arrowright'].includes(k)){
     block(e);s.m.page=(s.m.page+(k==='arrowleft'?-1:1)+s.pages)%s.pages;s.focus=-1;return;
   }
   const slider = s.areas[s.focus]?.slider;
@@ -635,6 +657,7 @@ function draw(now) {
   const t = now / 1000;
   s.tip = '';
   s.menuHint = '';
+  begin53(s,u);
   c.clearRect(0, 0, W, H);
   if (!s.g) {
     if(s.enrolling)return enlist43(s,u);
@@ -666,7 +689,7 @@ function draw(now) {
         return;
       }
     } else {
-      if (!s.map) town(s, u, t, formationHeight40(W, H, !!s.fold40), walkers40);
+      if (!s.map) town(s, u, t, formationHeight40(W, H, !!s.fold40, !!s.g.strategy46), walkers40);
       else if (!cv.isConnected) mount();
       hud(s, u);
       if (!s.map) {
@@ -677,7 +700,7 @@ function draw(now) {
           s.areas.length=0;s.tip='';
           u.hit(0,0,W,H,'Sulje reservi',()=>{s.reserveOpen43=false;s.focus=-1});
         }
-        formation40(s, u);
+        deck53(s, u);
         s.mx = mx;
         s.my = my;
       }
@@ -694,16 +717,17 @@ function draw(now) {
     }
     if (s.m) {
       s.areas.length = 0;
-      const aw = W - (s.map && !b ? sidebarWidth(W, H) : 0);
+      const aw = W - (s.map && !b && !(s.g.strategy46&&W<740) ? sidebarWidth(W, H) : 0);
       c.save();
       c.beginPath();
-      c.rect(0, 0, aw, H);
+      c.rect(0, 0, s.g.strategy46?W:aw, H);
       c.clip();
-      menu(s, { ...u, W: aw });
+      dialog53(s,{...u,W:aw},v=>menu(s,v));
       c.restore();
     }
   }
   attackButton(s, u);
+  if(s.layout53?.editing)return overlay53(s,u);
   const f = s.areas[s.focus];
   if (f) {
     c.lineWidth = 2;
@@ -763,6 +787,7 @@ function frame(now) {
 }
 if (location.hash === '#qa')
   window.read35 = () => ({
+    layout53:s.layout53?.panels, editing53:!!s.layout53?.editing,
     g: s.g,
     seats42:s.seats42,trade42:s.trade42,packOffer42:s.packOffer42,
     areas: s.areas.map(({ title, x, y, w, h }) => [title, x + w / 2, y + h / 2]),

@@ -1,3 +1,6 @@
+import {surmaBind} from './surma52.mjs';
+export const unitKey43=id=>id===4?surmaBind:(id>=24?'soldier42-':'')+id;
+export const unitSkin43=id=>(id<24&&id!==4?'rig42-':'')+unitKey43(id)+'.bin';
 // Request only the actual party, encounter or inspected model. The same bytes
 // are embedded in offline builds and never fetched there.
 const pending=new Map();
@@ -19,8 +22,8 @@ export function loadUnits43(ids){
  const queue=[];
  for(const id of new Set(ids)){
   if(!Number.isInteger(id)||id<0||id>=30)throw Error('Tuntematon joukko.');
-  const key=(id>=24?'soldier42-':'')+id;
-  queue.push(key+'.low',key+'.high',(id>=24?'soldier42-':'rig42-')+id+'.bin');
+  const key=unitKey43(id);
+  queue.push(key+'.low',key+'.high',unitSkin43(id));
  }
  return Promise.all(Array.from({length:5},async()=>{while(queue.length)await asset(queue.shift())}));
 }

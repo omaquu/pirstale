@@ -1,3 +1,6 @@
+import {artilleryView51} from './siege51View.mjs';
+import {champions50} from './champions50.mjs';
+import {ridgeCue50} from './ridgeCue50.mjs';
 import {loadUnits43} from './units43.mjs';
 import { fieldPass39, primeField41 } from './arena39.mjs';
 import { palette39 } from './arena39-stone.mjs';
@@ -23,7 +26,7 @@ export function prewarm41(g,field=g?.battle){
  if(!g)return;
  const ids=[...new Set(field?.units?.map(u=>u.type)??g.army??[])];
  const leader=field?.leader??g.leader;
- const key=[leader,ids,field?.id,field?.siteKind,field?.biome?.id,field?.blocks,
+ const key=[leader,ids,field?.field50?.seed,field?.id,field?.siteKind,field?.biome?.id,field?.blocks,
   field?.siege?.defender,field?.siege?.level,field?.siege?.walls,field?.siege?.people,innerWidth,innerHeight,devicePixelRatio].join(':');
  if(previewKey===key)return previewJob;
  previewKey=key;
@@ -200,7 +203,8 @@ export function replay(old, b, k, a, choice) {
   const walk = events.find(e=>e.op==='walk');
   if(walk)events=events.filter(e=>e!==walk);
   const fx = walk && !events.length ? null : spell(key, (old.combatSeed??0) ^ (b.serial+31)),
-    skill = fx ? fx.name : cards[actor.type].name+' liikkuu',
+    chosen = actor && k==='act' && choice>0 && old.field50 && events.length && events[0]?.op!=='brace' ? C.unitMoves50(old)[choice]?.name : null,
+    skill = fx ? chosen||fx.name : cards[actor.type].name+' liikkuu',
     target = events[0]?.cell ?? walk?.cell ?? null,
     travel = walk ? Math.min(1050,260+walk.route.length*130) : 0,
     duration = travel + (fx ? 890+(fx.seed%5)*31+events.length*65 : 0),
@@ -219,7 +223,7 @@ export function replay(old, b, k, a, choice) {
 // both the visual and the pick target; an orbit always computes fresh rays.
 const boards40=new WeakMap();
 function board40(s,l,r){
-  const key=[l.W,l.H,l.x,l.top,l.bottom,l.angle,l.tilt,l.upright].join(':');
+  const key=[l.W,l.H,l.x,l.top,l.bottom,l.angle,l.tilt,l.upright,l.hills?.key,s.g.battle?.field50?.seed,s.g.battle?.field50?.kind].join(':');
   const saved=boards40.get(s);
   if(!r&&saved?.key===key)return saved.cells;
   const cells=Array.from({length:77},(_,i)=>{
@@ -262,8 +266,9 @@ function paintArena(s,u,t){
       const playing=!b.command&&!r&&a?.cell===i&&!b.result;
       const over=(move||target)&&!s.m&&area.contains(s.mx,s.my);
       const bg=target?(aid?'#208f6a88':'#c333407a'):move?'#297e7490':playing?'#e7ab3d70':blocked?'#1f141d68':'#14142a0d';
-      const edge=over?'#fff5bf':playing?gold:target?(aid?mint:'#ff9d79'):move?'#9aeacdb5':'#fff0c93d';
-      const weight=over?2.8:playing?2.4:target?1.8:move?1.22:.86;
+      const breach=b.siege?.breach===i;
+      const edge=over?'#fff5bf':breach?'#ffd36a':playing?gold:target?(aid?mint:'#ff9d79'):move?'#9aeacdb5':'#fff0c93d';
+      const weight=over?2.8:breach?2.2:playing?2.4:target?1.8:move?1.22:.86;
       if(batch)batch(poly,bg,over,edge,weight);
       else{
        const path=new Path2D();for(const [x,y] of poly)path.lineTo(x,y);path.closePath();
@@ -322,15 +327,15 @@ function paintArena(s,u,t){
     const full=capacity(v,b);
     // The health meter keeps its opening denominator after a casualty; the
     // engine's reduced healing cap is not a refill of the original stack.
-    const wide=sw>=62, fs=Math.max(10,Math.min(14,sw*.17));
-    const guarded=v.shield>0, inline=guarded&&sw>=74;
-    const w=inline?Math.min(sw*.96,100):wide?Math.min(sw*.76,85):Math.min(37,sw*.83), top=y+sy*.048;
-    const shieldW=inline?Math.min(30,w*.32):0;
+    const compact=b.field50&&sw<74,wide=compact?false:sw>=62, fs=Math.max(10,Math.min(14,sw*.17));
+    const guarded=v.shield>0, inline=guarded&&(compact||sw>=74);
+    const w=compact&&inline?Math.min(48,Math.max(31,sw*.94)):inline?Math.min(sw*.96,100):wide?Math.min(sw*.76,85):Math.min(37,sw*.83), top=y+sy*.048;
+    const shieldW=inline?Math.min(30,w*(compact?.48:.32)):0;
     c.save();c.beginPath();c.roundRect(x-w/2-1,top-1,w+2,fs+8,4);
     c.fillStyle='#100c1ae8';c.fill();c.restore();
     bar(x-w/2,top,w,v.hp/full,color);
     if(wide)stackLabel(u,v,x-shieldW*.5,top+fs*.5+5,w-shieldW,fs,own?light:'#ffc2ae');
-    else txt(`×${n}`,x,top+fs*.5+5,fs,own?light:'#ffc2ae','center',w-2);
+    else txt(`×${n}`,x-shieldW*.5,top+fs*.5+5,fs,own?light:'#ffc2ae','center',w-shieldW-2);
     if(inline){
       rect(x+w/2-shieldW,top+5,shieldW,fs+1,'#19375c');
       txt('+'+v.shield,x+w/2-shieldW*.5,top+fs*.5+5,fs-1,'#b7e5ff','center',shieldW-2);
@@ -342,6 +347,9 @@ function paintArena(s,u,t){
     if (!r&&!b.result&&!s.m&&cells[v.cell].area.contains(s.mx,s.my))
       s.tip=`${cards[v.type].name} × ${n} · Voima ${n*cards[v.type].atk} · ${v.hp}/${full} HP · Kilpi ${v.shield}`;
   }
+  ridgeCue50(s,u,layout,cells,b,range,victims);
+  champions50(s,u,layout,b,t);
+  artilleryView51(s,u,layout,b);
   arenaHud(s,u,layout,b,visible,p,allowed);
   if(casting){
     const repeats=new Map();
@@ -350,7 +358,7 @@ function paintArena(s,u,t){
       if(!f||e.n==null)continue;
       const [x,y]=recipient(e), slots=repeats.get(e.cell)??0;
       repeats.set(e.cell,slots+1);
-      const text=r.events.length>3&&e.op==='shield'?'+'+e.n:eventText(e), damage=['hit','charge','sunder'].includes(e.op);
+      const text=r.events.length>3&&e.op==='shield'?'+'+e.n:eventText(e)+(e.uphill?`  ↑−${e.uphill}%`:''), damage=['hit','charge','sunder'].includes(e.op);
       const fs=Math.min(21,Math.max(14,sw*.21))*(r.events.length>3?.84:1);
       const width=Math.min(W-10,Math.max(29,text.length*fs*.58+10));
       const nx=Math.min(W-width/2-3,Math.max(width/2+3,x));

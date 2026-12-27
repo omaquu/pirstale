@@ -1,9 +1,12 @@
+import { validateFlag51 } from '../../src/katko/flag51.mjs';
+import { revivalLocks51 } from '../../src/katko/revival51.mjs';
+import { raidLocks46 } from '../unitRaid43.mjs';
 import { normalizeProfile } from '../workshop-core.mjs';
 import { cardStats, readDraft, maxUsesForTier, weapons } from '../../src/cards/equipment.mjs';
 import { fixedHero } from '../../src/cards/usvavala.mjs';
 import { normalizeHideout } from '../../src/player/hideout.mjs';
 import { leaders } from '../../src/katko/pirstale.mjs';
-import { create43, dispatch42, register42, nextSeason43 } from '../../src/katko/realm42.mjs';
+import { create43, enable46, dispatch42, register42, nextSeason43 } from '../../src/katko/realm42.mjs';
 import { commanderKit43 } from '../../src/katko/catalog42.mjs';
 import { seats42, release42 } from '../../src/katko/roster42.mjs';
 import { inventory42, addCopies42 } from './drops.mjs';
@@ -41,7 +44,7 @@ export function available42(profile,table,owner,pending) {
 }
 
 const current = (db,owner) => db.prepare('SELECT * FROM katko42_seasons WHERE owner=? ORDER BY season DESC LIMIT 1').get(owner);
-const duties = g => [...g.posts42.flatMap(p=>[p.guard,p.scout]),g.mine,g.trip?.id,g.battle?.leader].filter(i=>i!=null);
+const duties = g => [...(g.strategy46?revivalLocks51(g):[]),...g.posts42.flatMap(p=>[p.guard,p.scout]),g.mine,g.trip?.id,g.battle?.leader].filter(i=>i!=null);
 
 // Reserve an actual Workshop card, not an engine index or a demo kit. This is
 // not yet a post: a pre-lock save may have lost its spare and must still load.
@@ -107,7 +110,7 @@ export function season42(db,now,epoch) {
   return db.prepare('SELECT number FROM katko43_season WHERE singleton=1').get().number;
 }
 
-export function campaign42(db,owner,now,epoch,op,args) {
+export function campaign42(db,owner,now,epoch,op,args,strategy=false) {
   const season = season42(db,now,epoch), ends = null;
   const row = current(db,owner);
   check(!row || (row.version===1 && row.season<=season),'Tarkista tallenneversio ja kausikello.');
@@ -125,7 +128,7 @@ export function campaign42(db,owner,now,epoch,op,args) {
   }
   if (starting && op==='sync') {
     const needHeroes = Math.max(0,2-heroes.size);
-    return {version:'43',g:null,season,ends,bag,needHeroes,leaders:[...heroes.values()],seats:[],
+    return {version:'43',g:null,season,ends,bag,needHeroes,leaders:[...heroes.values()],seats:[],strategyMode51:!!strategy,
       ...(needHeroes ? {shop:'shop',reply:'Tarvitset kaksi vapaata sankaria. Hanki Hero-kortteja kaupasta.'} : {})};
   }
   check(heroes.size>=2,'Tarvitset kaksi vapaata sankaria.');
@@ -156,8 +159,16 @@ export function campaign42(db,owner,now,epoch,op,args) {
       g.soldierPacks=packs.Soldier+(previous ? 0 : g.soldierPacks);
       g.heroIds42=ids;
       if(previous && row.season!==season)nextSeason43(g,now,season);
+      if(strategy && !g.strategy46) enable46(g,now,starting);
+      if(starting && g.strategy46 && args.flag51!=null){
+        check(validateFlag51(args.flag51),'Tarkista lippu.');
+        const {color,symbol}=args.flag51;
+        g.strategy46.flag51={color,symbol};
+      }
+      if(g.strategy46)g.raidLocks46=raidLocks46(table,owner);
       const existing = new Set(g.posts42.map(p=>p.id));
       const result = dispatch42(g,cmd,now);
+      if(g.strategy46&&result.reset42)g.raidLocks46=raidLocks46(table,owner);
       for (const p of g.posts42) {
         if (!existing.has(p.id) && p.scout!=null && !roster[p.scout]) {
           check(release42(g,p.scout),'Retkipaikan vapautus epäonnistui.');
@@ -184,6 +195,6 @@ export function campaign42(db,owner,now,epoch,op,args) {
   for(const i of new Set(duties(g))) lock.run(owner,ids[i],Number.MAX_SAFE_INTEGER);
   if (spare) lock.run(owner,spare,Number.MAX_SAFE_INTEGER);
   db.prepare(`INSERT INTO katko42_seasons VALUES(?,?,1,?)
-    ON CONFLICT(owner,season) DO UPDATE SET game=excluded.game`).run(owner,season,JSON.stringify(g));
+    ON CONFLICT(owner,season) DO UPDATE SET game=excluded.game`).run(owner,season,JSON.stringify({...g,raidLocks46:undefined}));
   return structuredClone({...out,version:'43',surrender44:true,season,ends,seats,leaders:roster,needHeroes:0});
 }

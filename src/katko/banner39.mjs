@@ -1,3 +1,4 @@
+import {validateFlag51} from './flag51.mjs';
 // The origin is the socket of the staff. All dimensions below are in 1/300
 // staff lengths; draw directly at the destination DPR, including in town.
 const colors = {
@@ -7,6 +8,20 @@ const colors = {
   ember:['#260d24','#922419','#ff802e'],
 };
 const rivals = [['#42113f','#933282','#df7bba'],['#492815','#bd501b','#ffb04a'],['#161529','#493d71','#9983c6']];
+// Original cutwork, in flag51 index order. Keep the same silhouettes at
+// riding scale and on the brass buttons. Holes use even-odd fill throughout.
+export const dyes51=[colors.vale,colors.elf,colors.iron,
+  ['#321146','#7e329c','#dc84f6'],['#782608','#ce5814','#ffa346'],['#0b0c19','#29273b','#757c95']];
+const cuts51=[
+  'M0 -50 L10 -17 L33 -32 L18 -10 L50 0 L18 10 L33 32 L10 17 L0 50 L-10 17 L-33 32 L-18 10 L-50 0 L-18 -10 L-33 -32 L-10 -17 Z M0 -14 L10 0 L0 14 L-10 0 Z',
+  'M0 -49 L26 -15 L13 -18 L36 6 L18 3 L45 31 L10 24 L9 36 L18 46 H-18 L-9 36 L-10 24 L-45 31 L-18 3 L-36 6 L-13 -18 L-26 -15 Z',
+  'M12 -46 A46 46 0 1 0 42 23 A37 37 0 0 1 12 -46 Z M20 -34 L26 -19 L42 -13 L26 -7 L20 9 L14 -7 L-2 -13 L14 -19 Z',
+  'M-48 -40 L-6 -15 Q-4 -34 9 -29 L23 -22 L12 -18 L9 -12 L48 -40 L42 -19 L26 -8 L40 -12 L32 4 L12 10 L23 14 L8 17 L18 34 L0 47 L-18 34 L-8 17 L-23 14 L-12 10 L-32 4 L-40 -12 L-26 -8 L-42 -19 Z',
+  'M-48 -28 L-19 -5 L0 -44 L19 -5 L48 -28 L35 21 H-35 Z M0 -13 L9 0 L0 13 L-9 0 Z M-34 29 H34 L36 41 H-36 Z',
+  'M0 -49 L25 -28 H-25 Z M-15 -20 H15 V0 H-15 Z M-5 -14 H5 V-5 H-5 Z M-24 -16 L-48 -26 V-4 L-24 -8 Z M24 -16 L48 -26 V-4 L24 -8 Z M-24 6 H24 L17 13 L25 39 L37 46 H-37 L-25 39 L-17 13 Z',
+];
+const badges51=[];
+export function badge51(id){return badges51[id]??=new Path2D(cuts51[id])}
 const arms = {
   ember:'M0 -52 Q34 -13 21 3 L41 -13 Q45 31 0 49 Q-44 32 -39 -16 L-22 4 Q-20 -18 0 -52 Z M0 -5 L-12 19 L0 33 L12 19 Z',
   vale:'M0 -47 L12 -14 L36 -28 L24 -3 L51 0 L23 9 L32 28 L10 17 L0 48 L-10 17 L-32 28 L-23 9 L-51 0 L-24 -3 L-36 -28 L-12 -14 Z',
@@ -36,11 +51,12 @@ function embroidery(c){
 // Small, repeated field colours share a supersampled impression for one
 // cloth step. Never resample a large town standard or a magnified crest.
 const flags=new Map();
-export function drawBanner39(ctx,x,y,height,timeSeconds=0,wind=1,owner='player',people='vale'){
+export function drawBanner39(ctx,x,y,height,timeSeconds=0,wind=1,owner='player',people='vale',flag51=null){
   if(!(height>0))return;
+  const flag=validateFlag51(flag51)?flag51:null;
   const {a,b}=ctx.getTransform();
-  if(height*Math.hypot(a,b)>105)return standard(ctx,x,y,height,timeSeconds,wind,owner,people);
-  const frame=wind?Math.floor(timeSeconds*48):0,key=`${people}/${owner}`;
+  if(height*Math.hypot(a,b)>105)return standard(ctx,x,y,height,timeSeconds,wind,owner,people,flag);
+  const frame=wind?Math.floor(timeSeconds*48):0,key=`${people}/${owner}/${flag?flag.color+':'+flag.symbol:'-'}`;
   let slot=flags.get(key);
   if(!slot){
     if(flags.size>=16)flags.delete(flags.keys().next().value);
@@ -48,17 +64,17 @@ export function drawBanner39(ctx,x,y,height,timeSeconds=0,wind=1,owner='player',
     slot={panel,c:panel.getContext('2d')};flags.set(key,slot);
   }
   if(slot.frame!==frame||slot.wind!==wind){
-    slot.c.clearRect(0,0,154,168);standard(slot.c,10,162,150,frame/48,wind,owner,people);
+    slot.c.clearRect(0,0,154,168);standard(slot.c,10,162,150,frame/48,wind,owner,people,flag);
     slot.frame=frame;slot.wind=wind;
   }
   const scale=height/150;
   ctx.drawImage(slot.panel,x-10*scale,y-162*scale,154*scale,168*scale);
 }
-function standard(ctx,x,y,height,timeSeconds,wind,owner,people){
+function standard(ctx,x,y,height,timeSeconds,wind,owner,people,flag){
   const c=ctx,enemy=owner&&owner!=='player',type=colors[people]?people:'vale';
   let dye=0;
   if(enemy)for(const ch of owner)dye=(Math.imul(dye,31)+ch.charCodeAt(0))>>>0;
-  const [dark,mid,bright]=enemy?rivals[dye%3]:owner?colors[type]:['#301f36','#704370','#b48aaf'];
+  const [dark,mid,bright]=flag?dyes51[flag.color]:enemy?rivals[dye%3]:owner?colors[type]:['#301f36','#704370','#b48aaf'];
   const thread=embroidery(c),gold=enemy?'#f0e2d6':'#ffdf84';
   c.save();c.translate(x,y);c.scale(height/300,height/300);c.lineJoin='round';
   const metal=c.createLinearGradient(-7,0,8,0);
@@ -85,7 +101,8 @@ function standard(ctx,x,y,height,timeSeconds,wind,owner,people){
   c.setLineDash([5,4]);c.strokeStyle='#ffedbe';c.lineWidth=2;c.stroke();c.setLineDash([]);
   c.beginPath();c.moveTo(16,-270);c.lineTo(16,-105);c.lineWidth=4;c.stroke();
   c.save();c.translate(width*.335,seam(.335));c.rotate((seam(.42)-seam(.25))/100);
-  const crest=emblems.get(enemy?'rival':type);
+  const crest=flag?badge51(flag.symbol):emblems.get(enemy?'rival':type);
+  if(flag&&type==='elf')c.scale(.88,.88);
   c.strokeStyle='#402019';c.lineWidth=6;c.stroke(crest);c.fillStyle=gold;c.fill(crest,'evenodd');
   c.strokeStyle='#fff8c8';c.lineWidth=2;c.stroke(crest);c.restore();
   // Secondary diagonal tension folds radiating from the brass rings.

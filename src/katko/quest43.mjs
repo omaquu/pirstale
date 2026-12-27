@@ -177,7 +177,7 @@ export function lesson43(g, id, landmark, now = g.last) {
       return lesson(['castle2','ingots','seal'], [
         'Varaa vapaa sankari puolustajaksi. Valitse vieras linna ja Valloita. Murra portti ja voita puolustajat.',
         `Vaihtoehto: rakenna kotilinnaan ${wall.name}. Tarvitset ${wall.cost.ore} malmia, ${wall.cost.ingots} harkkoa ja ${remaining(wall.minutes*60000)}.`,
-        'Kehitä vallattuja linnoja kohdasta Puolustus → Linnat ja suojavalat. Vala suojaa ryhmiä yhdessä piirityksessä.',
+        'Kehitä vallattuja linnoja kohdasta Puolustus → Linnojen kehitys ja suoja. Kilpi suojaa yhdessä piirityksessä.',
       ], work('walls') ? `Muuri · ${left(work('walls'))}` : available ? location(p) : 'Ei vapaata puolustajaa. Rakenna muuri.',
       p && !work('walls') ? route(p) : walls, p && !work('walls') ? walls : stock);
     }

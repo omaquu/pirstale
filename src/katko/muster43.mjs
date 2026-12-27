@@ -1,25 +1,29 @@
 import {slots45} from './slots45.mjs';
 import {campaignCards as cards,hero43} from './force35.mjs';
-import {reserve42} from './roster42.mjs';
+import {reserve42,atGate} from './roster42.mjs';
+import {eligible43} from './recruit43.mjs';
+import {reserveGroup46} from './rank46.mjs';
 import {armyLimit} from './recruit.mjs';
 
 // A fallen group isn't a slot. Keep previews detached even across JSON reloads.
-function copyRow(h,saved){
+function copyRow(h,saved,ranks){
   const army=h.army.filter(i=>h.troops42[i]>0), troops42={}, runes={};
   for(const i of army){
     troops42[i]=h.troops42[i];
     if(h.runes?.[i])runes[i]=h.runes[i];
   }
-  return {army,troops42,runes,slots:slots45(h,saved)};
+  return {army,troops42,runes,slots:slots45(h,saved),ranks:{...ranks}};
 }
 function remove(h,i){
   h.slots[h.slots.indexOf(i)]=null;
   h.army=h.slots.filter(id=>id!=null);
   delete h.troops42[i];
   delete h.runes[i];
+  delete h.ranks[i];
 }
-function put(h,i,n,index,rune){
+function put(h,i,n,index,rune,rank=1){
   const prev=h.troops42[i]??0;
+  if(prev && (h.ranks[i]??1)!==rank)throw Error('Korota ensin ryhmät samalle tähtitasolle.');
   if(n+prev>cards[i].cap)throw Error('Vaihtuva ryhmä ei mahdu lähtöriville.');
   if(!prev){
     // Insert at the chosen slot. Shift neighbours only as far as the first gap.
@@ -30,6 +34,7 @@ function put(h,i,n,index,rune){
     h.army=h.slots.filter(id=>id!=null);
   }
   h.troops42[i]=prev+n;
+  h.ranks[i]=rank;
   if(rune && h.runes[i])throw Error('Irrota toinen riimu ennen yhdistämistä.');
   if(rune)h.runes[i]=rune;
 }
@@ -42,7 +47,7 @@ function reorder(h,i,index){
 }
 // The reserve has no slots or runes. Its count follows from ready minus
 // deployments; never debit it again. A partial merge leaves its rune behind.
-function across(g,src,dst,id,n,index,to,other){
+function across(g,src,dst,id,n,index,to,other,rank){
   const existing=dst?.troops42[id]??0;
   const last=src?.army.length===1, target=dst?.slots[index];
   // Even an otherwise empty detachment can exchange its last group. When
@@ -66,11 +71,11 @@ function across(g,src,dst,id,n,index,to,other){
   const release=(!dst&&rune)||(swap&&!src&&dst.runes[target]);
   if(swap){
     available(g,target,dst.troops42[target]);
-    if(src)put(src,target,dst.troops42[target],origin,dst.runes[target]);
+    if(src)put(src,target,dst.troops42[target],origin,dst.runes[target],dst.ranks[target]);
     remove(dst,target);
     label='Vaihda · '+cards[target].name;
   }
-  if(dst)put(dst,id,amount,index,rune);
+  if(dst)put(dst,id,amount,index,rune,rank);
   return `${label} · ${amount}`+(release?' · Riimu vapautuu':'');
 }
 function castle(g,b,expedition){
@@ -83,9 +88,15 @@ function castle(g,b,expedition){
   return p;
 }
 function available(g,i,n){
-  if(!Number.isSafeInteger(n) || n<=0 || !(g.bag[i]>g.ready[i]) || n>g.ready[i])
+  if(!Number.isSafeInteger(n) || n<=0 || !eligible43(g,i) || n>g.ready[i])
     throw Error('Valitse koulutettu ryhmä.');
   return n;
+}
+function requireGate(g,post){
+  if(g.strategy46 && !atGate(g,g,post.id))throw Error('Palauta partio ensin kaupungin portille.');
+}
+function reserveGroup(g,id,preferred){
+  return g.strategy46?reserveGroup46(g,id,preferred):{n:reserve42(g,id),rank:1};
 }
 // Older clients submit the entire expedition. Preserve retained counts exactly:
 // reordering isn't permission to refill from the reserve or another army.
@@ -93,12 +104,13 @@ export function formation43(g,ids,b){
   const post=castle(g,b??g.posts42.find(p=>p.scout===g.leader)?.id,true);
   if(!Array.isArray(ids) || !ids.length || ids.length>armyLimit || new Set(ids).size!==ids.length)
     throw Error('Armeijassa on oltava 1–7 eri lajia.');
-  const next={army:[],troops42:{},runes:{},slots:Array(armyLimit).fill(null)};
+  if(ids.length!==g.army.length || ids.some(id=>!g.army.includes(id)))requireGate(g,post);
+  const next={army:[],troops42:{},runes:{},ranks:{},slots:Array(armyLimit).fill(null)};
   for(const i of ids){
     if(!Number.isSafeInteger(i) || !cards[i])throw Error('Tarkista ryhmä.');
     const kept=g.army.includes(i) && g.troops42[i]>0;
-    const n=kept ? g.troops42[i] : Math.min(cards[i].cap,reserve42(g,i));
-    put(next,i,available(g,i,n),next.army.length,kept && g.runes[i]);
+    const {n,rank}=kept ? {n:g.troops42[i],rank:post.scoutRanks46?.[i]} : reserveGroup(g,i);
+    put(next,i,available(g,i,kept?n:Math.min(cards[i].cap,n)),next.army.length,kept && g.runes[i],rank);
   }
   commitRow(g,post,1,next);
 }
@@ -110,18 +122,21 @@ function draft(g,a,b){
      || (to===-1 && (from===-1 || index!==0)))throw Error('Tarkista ryhmä ja paikka.');
   const expedition=from===1 || to===1;
   const post=castle(g,b,expedition);
-  const rows=[copyRow(post,post.slots45),copyRow(g,post.scoutSlots45)], src=rows[from], dst=rows[to];
-  const n=src ? src.troops42[id] : reserve42(g,id);
+  if(expedition && from!==to)requireGate(g,post);
+  const rows=[copyRow(post,post.slots45,post.guardRanks46),copyRow(g,post.scoutSlots45,post.scoutRanks46)];
+  const src=rows[from],dst=rows[to];
+  const {n,rank}=src ? {n:src.troops42[id],rank:src.ranks[id]} : reserveGroup(g,id,dst.ranks[id]??1);
   available(g,id,n);
-  const label=from===to ? reorder(src,id,index) : across(g,src,dst,id,n,index,to,rows[1-to]);
+  const label=from===to ? reorder(src,id,index) : across(g,src,dst,id,n,index,to,rows[1-to],rank);
   return {label,index:dst?.slots.indexOf(id),post,rows,expedition,guard:from===0 || to===0};
 }
 export function plan43(g,a,b){
   try {const {label,index}=draft(g,a,b);return {label,index}}
   catch(e){return {error:e.message}}
 }
-function commitRow(g,post,side,{slots,...row}){
+function commitRow(g,post,side,{slots,ranks,...row}){
   Object.assign(side?g:post,row);
+  if(g.strategy46)post[side?'scoutRanks46':'guardRanks46']=ranks;
   post[side?'scoutSlots45':'slots45']=slots;
 }
 export function transfer43(g,a,b){

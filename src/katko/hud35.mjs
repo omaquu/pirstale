@@ -1,3 +1,6 @@
+import {panel53,dialog53} from './layout53.mjs';
+import {routeRail52} from './routeRail52.mjs';
+import {phase47} from './daily47.mjs';
 import {trainingHud44} from './trainingHud44.mjs';
 import { twilight41 } from './lighting41.mjs';
 import { warmPeople41 } from './people41.mjs';
@@ -148,7 +151,7 @@ export function town(s, u, t, tray, walkers) {
   if (span > 0 && !m) {
     for (const k of [-1, 1])
       button(
-        k < 0 ? 6 : W - 45,
+        k < 0 ? 6 : W - 45 - (g.strategy46&&W>=735?168:0),
         top + h * 0.48,
         39,
         47,
@@ -165,7 +168,7 @@ function commandBar(s, u, W, edge) {
     { map, open, g, send } = s;
   const go = (k) => () => open(k);
   const commands = [
-    ['time', 'Lepää · 1 eväs', g.ap < budget(g) && g.stock.food ? () => send('rest') : null],
+    g.strategy46 ? ['time', 'Päivän matkat', go('day47')] : ['time', 'Lepää · 1 eväs', g.ap < budget(g) && g.stock.food ? () => send('rest') : null],
     ['log', 'Valat', go('oath')],
     ['gear', 'Näkymä', go('settings')],
     ...(s.demo ? [['gear', 'Dev', () => (s.dev = !s.dev)]] : []),
@@ -205,25 +208,27 @@ export function hud(s, u) {
   s.log38 = s.nav38 = s.attack38 = null;
   s.guideBox40 = null;
   const top = map ? strip(s, u, W, (...p) => logFrame(u, ...p)) : crown(s, u, W);
-  if (map && H > 525 && W >= 590) {
-    const x = W >= 1090 ? 15 : W >= 800 ? W - 183 : 9,
-      Y = W >= 800 && W < 1090 ? top - 46 : top;
-    plate(x, Y, 172, 29);
-    txt(
-      `${names[s.cv.stats?.weather] || 'Retkikartta'}   ·   ${g.ap} / ${budget(g)} LP`,
-      x + 86,
-      Y + 15,
-      13,
-      gold,
-      'center',
-      157,
-      true,
-    );
+  if (map && H > 525 && W >= (g.strategy46?735:590)) {
+    const x = g.strategy46 ? 514 : W >= 1090 ? 15 : W >= 800 ? W - 183 : 9,
+      Y = g.strategy46 ? 22 : W >= 800 && W < 1090 ? top - 46 : top;
+    panel53(s,u,'weather','Sää',{x,y:Y,w:172,h:29},()=>{
+      plate(x, Y, 172, 29);
+      txt(
+        `${names[s.cv.stats?.weather] || 'Retkikartta'}   ·   ${g.ap} / ${budget(g)} LP`,
+        x + 86,
+        Y + 15,
+        13,
+        gold,
+        'center',
+        157,
+        true,
+      );
+    });
   }
   if (!map) {
     const city = { ...u, H: s.city40.top + s.city40.h };
     if (!s.m) {
-      navigation(s, u, W, top);
+      if(g.strategy46)routeRail52(s,u,W,top);else navigation(s, u, W, top);
       signpost40(s, u, top);
       if (s.cityLog40) {
         const was = s.fold38,
@@ -245,10 +250,10 @@ export function hud(s, u) {
   let edge = 0;
   if (!s.m) {
     edge = journal(s, u, W);
-    commandBar(s, u, W, edge);
+    if(!g.strategy46)commandBar(s, u, W, edge);
   }
   if (s.demo && s.dev && !s.m && !s.sideOpen) devPanel(s, u, W);
-  if (!s.walk && !s.m && !s.sideOpen && !s.dev && !s.launch40) {
+  if (phase47(g)==='open' && !s.walk && !s.m && !s.sideOpen && !s.dev && !s.launch40) {
     const id = s.target || g.at,
       q = cachedWaypoint(g, id),
       here = id === g.at,
@@ -266,62 +271,65 @@ export function hud(s, u) {
         l = Math.min(432, W - edge - 10),
         a = Math.max(edge, (W - l) / 2),
         b = H - 138;
-      logFrame(u, a, b, l, 62);
-      u.hit(a, b, l, 62, '', () => {});
-      txt(
-        q.title + (siteLabel39(g, q.p) ? '  ·  ' + siteLabel39(g, q.p) : ''),
-        a + 13,
-        b + 18,
-        16,
-        gold,
-        'left',
-        l - 142,
-        true,
-      );
-      txt(
-        q.price == null
-          ? 'Sotahumu · hinta ei tiedossa'
-          : `${biome(x, y, g.seed).name} · ${q.price} LP${q.extra ? ` (sää +${q.extra})` : ``}${q.estimate?.days ? ' · +' + q.estimate.days + ' pv' : ''}${ours ? ' · Oma' : ''}`,
-        a + 13,
-        b + 42,
-        13,
-        mute,
-        'left',
-        l - 149,
-      );
-      if (shrine) {
-        button(a + l - 138, b + 9, 65, 41, 'Suoja', () => send('bless', 'armor'));
-        button(a + l - 71, b + 9, 65, 41, 'Voima', () => send('bless', 'focus'));
-      } else {
-        const to = q.reachable;
-        button(
-          a + l - 132,
-          b + 10,
-          122,
-          42,
-          pickup
-            ? 'Kerää'
-            : nearby && ours && ['castle', 'fort'].includes(k)
-              ? 'Kaupunki'
-              : nearby
-                ? 'Perillä'
-                : id !== to
-                  ? 'Etene'
-                  : 'Ratsasta',
-          pickup
-            ? () => s.ride(id)
-            : nearby
-              ? ours && ['castle', 'fort'].includes(k)
-                ? s.swap
-                : null
-              : to && g.ap
-                ? () => s.ride(id)
-                : null,
+      panel53(s,u,'target','Matka',{x:a,y:b,w:l,h:62},()=>{
+        logFrame(u, a, b, l, 62);
+        u.hit(a, b, l, 62, '', () => {});
+        txt(
+          q.title + (siteLabel39(g, q.p) ? '  ·  ' + siteLabel39(g, q.p) : ''),
+          a + 13,
+          b + 18,
+          16,
+          gold,
+          'left',
+          l - 142,
           true,
         );
-      }
+        txt(
+          q.price == null
+            ? 'Sotahumu · hinta ei tiedossa'
+            : `${biome(x, y, g.seed).name} · ${q.price} LP${q.extra ? ` (sää +${q.extra})` : ``}${q.estimate?.days ? ' · +' + q.estimate.days + ' pv' : ''}${ours ? ' · Oma' : ''}`,
+          a + 13,
+          b + 42,
+          13,
+          mute,
+          'left',
+          l - 149,
+        );
+        if (shrine) {
+          button(a + l - 138, b + 9, 65, 41, 'Suoja', () => send('bless', 'armor'));
+          button(a + l - 71, b + 9, 65, 41, 'Voima', () => send('bless', 'focus'));
+        } else {
+          const to = q.reachable;
+          button(
+            a + l - 132,
+            b + 10,
+            122,
+            42,
+            pickup
+              ? 'Kerää'
+              : nearby && ours && ['castle', 'fort'].includes(k)
+                ? 'Kaupunki'
+                : nearby
+                  ? 'Perillä'
+                  : id !== to
+                    ? 'Etene'
+                    : 'Ratsasta',
+            pickup
+              ? () => s.ride(id)
+              : nearby
+                ? ours && ['castle', 'fort'].includes(k)
+                  ? s.swap
+                  : null
+                : to && g.ap
+                  ? () => s.ride(id)
+                  : null,
+            true,
+          );
+        }
+      });
     }
   }
+  if(g.strategy46 && !s.m && !s.dev && !s.walk && !s.attack38 && !(s.target&&s.target!==g.at&&H<590))routeRail52(s,u,W,top);
   sidebar(s, u);
 }
 // Compute path prices only on selection or a new committed snapshot, never per HUD tick.
@@ -345,6 +353,10 @@ function cachedWaypoint(g, id) {
 export function attackButton(s, u) {
   const op = s.attack38;
   if (!op || !s.map || s.model || s.m || s.walk || s.g.battle || s.g.lost || s.dev || s.target !== op.id) return;
+  s.areas.length=0;
+  dialog53(s,u,v=>attackDialog53(s,v,op),'attack');
+}
+function attackDialog53(s,u,op){
   if (!challenge39(s, u, op)) return;
   const { x, y, w, h, title, id } = op,
     { c } = u;

@@ -1,5 +1,6 @@
 // Editorial layer only: the chronicle owns order, completion and rewards. Both
 // path-43 orders use these IDs (the chest chapter moves in older saves).
+import {lesson46} from './lesson46.mjs';
 import { cards, leaders } from './combat.mjs';
 import { items, lines, prices } from './data.mjs';
 import { plans, activeSite } from './plant.mjs';
@@ -69,7 +70,8 @@ export function timer44(g, id) {
     if (count < missing) return g.drills[0].next;
   }
   if (id === 'freight' && g.jobs.smelt && g.on.smelt && !Object.keys(lines).some(k => lots(g, k))) {
-    return g.last - g.partial + (smelt[1] - g.phase.smelt) * 5000;
+    const stride=g.strategy46?60:1;
+    return g.last - g.partial + ((smelt[1] - g.phase.smelt)*stride-g.tick%stride)*5000;
   }
 }
 const clocks = { keep: 'T2', dock: 'Kuormapiha', smelt: 'Sulatto', frontier: 'Muuri',
@@ -117,7 +119,7 @@ export function chapter44(g, q, base, now) {
     case 'freight':
       p.steps = [
         `Napauta erämerkkiä tai valitse Kerää erät. Merkki 3/6 tarkoittaa kolmea valmista erää kuudesta.`,
-        `Sulaton erä kestää ${smelt[1] * 5} s. Jos tuotanto pysähtyy, tarkista malmi ja valitse Käynnistä.`,
+        `Sulaton erä kestää ${smelt[1] * 5} ${g.strategy46?'min':'s'}. Jos tuotanto pysähtyy, tarkista malmi ja valitse Käynnistä.`,
         'Myös automaattikeruu ja muiden rakennusten erät kelpaavat. Yrttitarha ei tarvitse raaka-aineita.',
       ];
       break;
@@ -153,7 +155,7 @@ export function chapter44(g, q, base, now) {
     case 'ride':
       p.steps = [
         'Avaa retkikartta. Valitse viereinen vapaa ruutu ja paina Ratsasta. Myös kaksoisnapsautus käy.',
-        'Lumi ja lätäköt vievät lisää liikepisteitä (LP). Lepää eväällä tai lopeta vuoro. Myös viholliset liikkuvat.',
+        g.strategy46?'Päivän matkat näyttää sankarien omat liikepisteet (LP). Ne palautuvat automaattisesti 24 h välein Kätkön perustamisesta. Tiellä pääset pidemmälle.':'Lumi ja lätäköt vievät lisää liikepisteitä (LP). Lepää eväällä tai lopeta vuoro. Myös viholliset liikkuvat.',
         'Saatko hälytyksen? Valitse Puolusta. Kotiväki taistelee oman sankarinsa johdolla, eikä retken tarvitse palata.',
       ];
       p.note = `${g.ap} LP · ${amountLabel('food',g.stock.food)}`;
@@ -191,5 +193,5 @@ export function chapter44(g, q, base, now) {
   }
   p.due = timer44(g, id);
   if (p.due) p.note = now >= p.due ? 'Tarkistetaan valmistumista…' : clocks[id];
-  return p;
+  return g.strategy46 ? lesson46(g,id,p) : p;
 }

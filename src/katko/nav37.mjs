@@ -1,5 +1,6 @@
 // All geometry is in map units. No camera, Three.js, random stream or fog cache.
 import {around,coords,hash,MAP37,route,terrain} from './land.mjs';
+import {roadCells51} from './road51.mjs';
 
 const keep=p=>p?.kind==='castle'||p?.kind==='fort';
 const key=(x,y)=>`${x},${y}`;
@@ -105,5 +106,7 @@ export function path37(g,from,to,stepCost,astar){
     if(!tested.has(k))tested.set(k,!scatter(i,j,g.seed,points));
     return tested.get(k);
   }
-  return route(from,target,astar,g.seed,stepCost,{goals,open});
+  const roads=g.strategy46 && roadCells51(g,cx,cy,w,h);
+  const price=roads ? (a,b,seed)=>stepCost(a,b,seed,roads.has(key(a,b))) : stepCost;
+  return route(from,target,astar,g.seed,price,{goals,open,minStep:roads?.size ? .5 : 1});
 }

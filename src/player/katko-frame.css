@@ -4,7 +4,7 @@
 .player-hub:not([data-ui="v2"]) :is(.katko43-frame,.katko43-status) {height:80dvh;}
 .player-hub[data-ui="v2"][data-v2-tab="hideout"] {
   position:fixed; inset:46px 0 0; height:auto; min-height:0; overflow:clip;
-  display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr);
+  display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:96px minmax(0,1fr);
 }
 [data-v2-tab="hideout"] .v2-fullstage.is-3d-bleed {
   grid-row:2; min-width:0; min-height:0; padding:0;
@@ -13,22 +13,33 @@
 /* Only the two actual panels are painted. No full-width chrome or input shield. */
 [data-v2-tab="hideout"] .v2-top-chrome {
   grid-row:1; position:relative; inset:auto; align-items:flex-start;
-  gap:12px; padding:6px 12px; min-width:0; margin-bottom:var(--nav-clearance,0px);
+  gap:12px; padding:6px 12px; min-width:0; min-height:0;
 }
 [data-v2-tab="hideout"] .katko43-sky {
   position:absolute; inset:0; z-index:-2; pointer-events:none;
-  width:100%; height:calc(100% + var(--nav-clearance,0px)); transform:scaleY(-1);
+  width:100%; height:calc(100% + 2px); transform:scaleY(-1);
 }
-[data-v2-tab="hideout"] .v2-top-chrome::before {
-  content:""; position:absolute; inset:0; z-index:-1; pointer-events:none;
-  height:calc(100% + var(--nav-clearance,0px)); backdrop-filter:blur(16px);
-  mask-image:linear-gradient(black calc(100% - 14px),transparent);
+/* Restore the two Pirstale menu surfaces, not a full-width glass strip. */
+[data-v2-tab="hideout"] .v2-top-chrome :is(.v2-nav-dock,.v2-top-right) {
+  background:linear-gradient(180deg,#21192ff5,#100b1df5);
+  border-color:#caa2598c; backdrop-filter:none;
+  box-shadow:inset 0 1px #fff3c414,0 3px 9px #0f081957;
 }
-[data-v2-tab="hideout"] .v2-top-left-col {flex-direction:row; min-width:0; flex:1;}
-[data-v2-tab="hideout"] .v2-brand-logo {pointer-events:none;}
+[data-v2-tab="hideout"] .v2-top-chrome :is(.v2-nav-btn,.v2-util-btn,.v2-util-gear,.v2-gold-pill,.account-menu) {
+  color:#fff6df; text-shadow:0 1px 2px #100819, 0 0 3px #100819, 0 0 6px #100819;
+}
+[data-v2-tab="hideout"] .v2-top-chrome .v2-nav-ico {color:#ffe59c;}
+[data-v2-tab="hideout"] .v2-top-chrome :is(.v2-util-gear,.v2-gold-pill) {background-color:#1b102bd9;}
+[data-v2-tab="hideout"] .v2-top-chrome :is(.v2-nav-btn,.v2-util-btn,.v2-util-gear):hover {background-color:#352247;}
+[data-v2-tab="hideout"] .v2-top-left-col {flex-direction:row; min-width:0; width:53%;}
+[data-v2-tab="hideout"] .v2-brand-logo {position:relative; flex:none; pointer-events:none;}
 [data-v2-tab="hideout"] .v2-brand-logo img {height:clamp(44px,3.8vw,82px);filter:drop-shadow(0 1px 2px #130a16) drop-shadow(0 2px 6px #130a16);}
 [data-v2-tab="hideout"] .v2-top-chrome .v2-draggable {
-  min-width:0 !important; max-width:100% !important; max-height:26dvh !important;
+  min-width:0 !important; max-height:calc((100dvh - 56px) / var(--panel-zoom)) !important;
+}
+[data-v2-tab="hideout"] .v2-nav-panel.has-custom-size,
+[data-v2-tab="hideout"] .v2-top-chrome .v2-top-right.has-custom-size {
+  flex:none; max-width:calc((100vw - 10px) / var(--panel-zoom)) !important;
 }
 [data-v2-tab="hideout"] .v2-nav-panel .v2-nav-dock {
   max-width:100%; overflow:auto; padding:4px; scrollbar-width:thin;
@@ -37,7 +48,7 @@
   min-width:0; font-size:clamp(12px,.82vw,18px); padding:5px clamp(6px,.55vw,14px); gap:3px;
 }
 [data-v2-tab="hideout"] .v2-nav-panel[data-orientation="vertical"] .v2-nav-btn {width:max-content; min-width:100%;}
-[data-v2-tab="hideout"] .v2-top-chrome .v2-top-right {flex-wrap:nowrap; flex-shrink:0; padding:5px 7px; max-width:46% !important;}
+[data-v2-tab="hideout"] .v2-top-chrome .v2-top-right {position:absolute; top:6px; right:12px; flex-wrap:nowrap; flex-shrink:0; padding:5px 7px; max-width:46% !important;}
 /* Start the horizontal scroller at the settings end, even on a narrow phone. */
 [data-v2-tab="hideout"] .v2-top-right-row {
   justify-content:safe flex-end;
@@ -47,8 +58,43 @@
 .player-hub[data-v2-tab="hideout"] .v2-top-right .account-menu {flex-wrap:nowrap;}
 [data-v2-tab="hideout"]:not([data-layout-edit]) .v2-top-chrome .v2-draggable {touch-action:auto;}
 [data-v2-tab="hideout"] .v2-top-chrome button:focus-visible {outline:2px solid #ffe595;outline-offset:-3px;}
-/* Capture stays in PlayerHub, including while crossing the embedded game. */
-[data-v2-tab="hideout"][data-layout-edit] .katko43-frame {pointer-events:none;}
+/* Enlarging a transparent menu must not make its empty space clickable. */
+[data-v2-tab="hideout"] .v2-top-chrome .v2-draggable {pointer-events:none;}
+[data-v2-tab="hideout"] .v2-top-chrome :is(button,.account-menu,.v2-gold-pill) {pointer-events:auto;}
+/* Shared viewport pin for the real chat and its collapsed control in every room. */
+.player-hub[data-ui="v2"] [data-chat-pin] {
+  position:fixed !important; inset:0 auto auto 0 !important; margin:0 !important;
+  width:316px; max-width:calc((100vw - 12px) / var(--panel-zoom,1)) !important;
+  max-height:calc((100dvh - 56px) / var(--panel-zoom,1)) !important;
+  align-items:flex-start;
+}
+.player-hub[data-ui="v2"] .v2-floating-chat-anchor[data-chat-pin]:not(:has(.v2-chat-box)) {
+  width:max-content !important; height:auto !important; min-height:0 !important; min-width:0 !important;
+}
+.player-hub[data-ui="v2"] [data-chat-pin] .v2-chat-messages {min-height:0;}
+.player-hub[data-ui="v2"] [data-chat-pin] .v2-qpill {flex:none;white-space:nowrap;}
+/* The collapsed chat has only one hit target, even with a saved window size. */
+[data-v2-tab="hideout"] .v2-floating-chat-anchor {
+  --chat-top:52px;
+  max-width:calc((100vw - 12px) / var(--panel-zoom)) !important;
+  max-height:calc((100dvh - 56px) / var(--panel-zoom)) !important;
+  min-width:min(220px, (100vw - 12px) / var(--panel-zoom)) !important;
+  min-height:min(178px, (100dvh - 56px) / var(--panel-zoom)) !important;
+}
+[data-v2-tab="hideout"] .v2-floating-chat-anchor:not(:has(.v2-chat-box)) {
+  width:max-content !important; height:auto !important; min-width:0 !important; min-height:0 !important;
+}
+[data-v2-tab="hideout"] .v2-floating-chat-anchor .v2-qpill {
+  flex:none; white-space:nowrap; padding:6px 12px; font-size:13px;
+}
+[data-v2-tab="hideout"] + .ui-settings-backdrop,
+[data-v2-tab="hideout"] .v2-floating-chat-anchor .v2-chat-box {backdrop-filter:none;}
+[data-v2-tab="hideout"] .v2-floating-chat-anchor .v2-chat-messages {min-height:0;}
+[data-v2-tab="hideout"]:not([data-layout-edit]) .v2-floating-chat-anchor {touch-action:auto;}
+[data-v2-tab="hideout"] .v2-floating-chat-anchor.is-left {--chat-top:2px; left:6px;}
+[data-v2-tab="hideout"]:has(.v2-floating-chat-anchor.is-left) .v2-top-left-col {padding-left:108px;}
+/* Only shield the iframe while crossing it with a captured host pointer. */
+[data-v2-tab="hideout"]:has(.v2-draggable.is-dragging) .katko43-frame {pointer-events:none;}
 [data-v2-tab="hideout"] .v2-layout-edit-bar {
   top:auto; bottom:10px; width:max-content; max-width:calc(100% - 12px); padding:6px; gap:6px;
 }
@@ -58,8 +104,11 @@
 }
 @media (max-width:1350px) {
   [data-v2-tab="hideout"] .v2-top-chrome {flex-direction:column; align-items:stretch; gap:6px; padding:5px 6px;}
-  [data-v2-tab="hideout"] .v2-top-left-col {flex:auto;}
-  [data-v2-tab="hideout"] .v2-top-chrome .v2-top-right {align-self:flex-end; max-width:100% !important; padding:2px 4px;}
+  [data-v2-tab="hideout"] .v2-top-left-col {width:100%;}
+  [data-v2-tab="hideout"] .v2-floating-chat-anchor {--chat-top:2px; right:6px;}
+  [data-v2-tab="hideout"]:has(.v2-floating-chat-anchor.is-right) .v2-top-left-col {padding-right:108px;}
+  [data-v2-tab="hideout"] .v2-brand-logo img {height:38px;}
+  [data-v2-tab="hideout"] .v2-top-chrome .v2-top-right {right:6px; top:50px; max-width:calc(100% - 12px) !important; padding:2px 4px;}
   [data-v2-tab="hideout"] .v2-nav-panel .v2-nav-btn {flex-direction:row; padding:3px 6px; min-height:34px;}
   [data-v2-tab="hideout"] .v2-nav-btn .v2-nav-ico {font-size:16px;}
   [data-v2-tab="hideout"] .v2-nav-panel .v2-nav-dock {padding:1px;}

@@ -87,14 +87,14 @@ export function tools45(s,u,v){
   const {c}=u;
   c.save();c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';
   for(const [group,bank] of [nav,side].entries()){
-    const area=clearance(v,group,bank);
-    const normal=phone||!group?4:2;
+    const area=v.city46?bank:clearance(v,group,bank);
+    const normal=v.city46||phone||!group?4:2;
     // On a very short landscape phone, pair the print and name horizontally
     // rather than squeezing eight-letter words into 23 logical pixels.
     const narrow=!phone&&area.w/normal<40;
     // Never stack four tiny lines in the short strip between drawer and fold.
     const cols=narrow && area.h*normal/8>=13 ? normal/2 : normal;
-    const w=area.w/cols,h=area.h*cols/4,inline=narrow||h<23;
+    const w=area.w/cols,h=area.h*cols/4,inline=narrow||h<23||(v.city46&&h<=39&&w>=68);
     const font=Math.max(10,Math.min(18,h*(inline?.58:.256),w*.235));
     const lip=inline?h:Math.ceil(font*1.4);
     for(let i=0;i<4;i++){

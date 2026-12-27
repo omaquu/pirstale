@@ -1,3 +1,5 @@
+import {panel53} from './layout53.mjs';
+import { rim46 } from './city46.mjs';
 import { gold, light, mute } from './ink35.mjs';
 import { icon, rule } from './ornament36.mjs';
 import { activeSite, plans, lvl } from './plant.mjs';
@@ -46,7 +48,9 @@ function paintSky(s, canvas) {
   s.nextSky45 = now + 250;
   const sky = globalThis.frameElement?.closest('[data-v2-tab="hideout"]')?.querySelector('.katko43-sky');
   if (!sky) return;
-  const height = Math.max(1, Math.round(canvas.height * 0.04));
+  // Match the visible dock in CSS pixels, never sample down into the town or tray.
+  const scale=canvas.width/Math.max(1,canvas.clientWidth);
+  const height = Math.max(1,Math.min(Math.round(sky.clientHeight*scale),Math.floor(canvas.height*.055)));
   if (sky.width !== canvas.width) sky.width = canvas.width;
   if (sky.height !== height) sky.height = height;
   sky.getContext('2d')?.drawImage(canvas, 0, 0, canvas.width, height, 0, 0, canvas.width, height);
@@ -60,6 +64,12 @@ export function crown(s, u, W) {
   const edge = narrow ? 5 : 12,
     y = short ? 4 : 9,
     h = short ? 40 : narrow ? 48 : 62;
+  if (g.strategy46 && !s.map) {
+    rim46(c, W, s.city40.h);
+    // The calendar and journal live beside the four stores. Keep clock and
+    // settings in the same row as the other town actions, above the skyline.
+    return Math.max(6, y);
+  }
   const tools = W >= 1120 ? 196 : W >= 740 ? 116 : 0;
   if (tools) {
     const x = W - edge - tools;
@@ -108,10 +118,15 @@ export function navigation(s, u, W, top) {
     ['mine', 'Kohteet', () => s.open('places')],
     ['gear', 'Valikko', () => s.open('realm')],
   ];
+  const city = s.g.strategy46 && !s.map;
+  if (city && W >= 1120) actions.push(
+    ['time', s.sun41?.time || 'Kello', () => s.open('cycle41')],
+    ['gear', 'Asetukset', () => s.open('settings')],
+  );
   const short = H < 510,
     tiny = W < 490,
-    cols = W >= 820 ? 6 : short || tiny ? 3 : 2,
-    rows = 6 / cols;
+    cols = city ? (W >= 590 ? actions.length : 3) : W >= 820 ? 6 : short || tiny ? 3 : 2,
+    rows = actions.length / cols;
   const cw = short ? 55 : tiny ? 56 : W < 850 ? 66 : 76,
     ch = short ? 34 : tiny ? 40 : W < 850 ? 43 : 47;
   const w = cols * cw + 10,
@@ -129,7 +144,7 @@ export function navigation(s, u, W, top) {
     if (over || selected) u.plate(a + 1, b + 1, cw - 2, ch - 2, 2);
     icon(c, symbol, a + cw / 2, b + ch * 0.335, Math.min(23, ch * 0.46), selected ? '#fff5b7' : gold);
     txt(title, a + cw / 2, b + ch * 0.77, Math.min(13, ch * 0.26), selected ? gold : light, 'center', cw - 6);
-    hit(a, b, cw, ch, i===1&&W<1120?'Vuorokaudenaika':title, selected ? () => (s.map ? s.center() : (s.pan = 0)) : fn);
+    hit(a, b, cw, ch, symbol==='time'?'Vuorokaudenaika':title, selected ? () => (s.map ? s.center() : (s.pan = 0)) : fn);
   });
 }
 export function journal(s, u, W) {
@@ -141,12 +156,14 @@ export function journal(s, u, W) {
   if (((narrow || flat) && !s.expand38) || s.fold38) {
     if (s.target || s.dev || H < 330) return 0;
     const y = H - (W < 600 ? 109 : 98);
-    logFrame(u, 7, y, 112, 33);
-    icon(c, 'log', 25, y + 16, 16);
-    txt('Retkiloki', 72, y + 17, 13, gold, 'center', 78, true);
-    u.hit(7, y, 112, 33, 'Retkiloki', () => {
-      s.fold38 = false;
-      s.expand38 = true;
+    panel53(s,u,'mapLog','Loki',{x:7,y,w:112,h:33},()=>{
+      logFrame(u, 7, y, 112, 33);
+      icon(c, 'log', 25, y + 16, 16);
+      txt('Retkiloki', 72, y + 17, 13, gold, 'center', 78, true);
+      u.hit(7, y, 112, 33, 'Retkiloki', () => {
+        s.fold38 = false;
+        s.expand38 = true;
+      });
     });
     return 0;
   }
@@ -181,22 +198,24 @@ export function journal(s, u, W) {
     events.unshift(
       `Kideluolat  ·  +${g.rates.crystal} ${g.rates.crystal === 1 ? 'voimakide' : 'voimakidettä'} / min varastoon`,
     );
-  logFrame(u, x, y, width, h);
-  icon(c, 'log', x + 23, y + 19, 17);
-  txt('RETKILOKI', x + 40, y + 19, 14, gold, 'left', width - 120, true);
-  txt('Päivä ' + g.day, x + width - 44, y + 19, 12, mute, 'right', 75);
-  txt('−', x + width - 21, y + 19, 19, gold, 'center', 22);
-  rule(c, x + 12, y + 34, width - 24);
-  events.slice(0, lines).forEach((a, i) => {
-    txt('·', x + 14, y + 48 + i * 18, 16, gold);
-    txt(a, x + 23, y + 48 + i * 18, 13, i ? light : gold, 'left', width - 39);
+  panel53(s,u,map?'mapLog':'cityLog','Loki',{x,y,w:width,h},()=>{
+    logFrame(u, x, y, width, h);
+    icon(c, 'log', x + 23, y + 19, 17);
+    txt('RETKILOKI', x + 40, y + 19, 14, gold, 'left', width - 120, true);
+    txt('Päivä ' + g.day, x + width - 44, y + 19, 12, mute, 'right', 75);
+    txt('−', x + width - 21, y + 19, 19, gold, 'center', 22);
+    rule(c, x + 12, y + 34, width - 24);
+    events.slice(0, lines).forEach((a, i) => {
+      txt('·', x + 14, y + 48 + i * 18, 16, gold);
+      txt(a, x + 23, y + 48 + i * 18, 13, i ? light : gold, 'left', width - 39);
+    });
+    u.hit(x, y, width, h, 'Retkiloki', () => s.open('report'));
+    u.hit(x + width - 40, y, 40, 36, 'Pienennä loki', () => {
+      s.fold38 = true;
+      s.expand38 = false;
+    });
+    s.log38 = { x, y, width, h, lines };
   });
-  u.hit(x, y, width, h, 'Retkiloki', () => s.open('report'));
-  u.hit(x + width - 40, y, 40, 36, 'Pienennä loki', () => {
-    s.fold38 = true;
-    s.expand38 = false;
-  });
-  s.log38 = { x, y, width, h, lines };
   return narrow || flat ? 0 : x + width + 9;
 }
 export function siteTimers(s, u, top) {

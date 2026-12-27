@@ -2,6 +2,8 @@ import {leaders,cards,runes,speedOf} from './combat.mjs';
 import {waiting,free} from './recruit.mjs';
 import {budget} from './travel35.mjs';
 import {gold,light,mint} from './ink35.mjs';
+import {heroTag47} from './city47.mjs';
+import {tile46} from './city46.mjs';
 import {lift41,fan42} from './deck41.mjs';
 import {icon,rule} from './ornament36.mjs';
 import {plate,over,bind,center,mid,gradient,metal} from './table42.mjs';
@@ -14,7 +16,7 @@ export function stats42(g,p){
  const {id,n}=p;
  if(p.hero){
    const {name,stats:t}=leaders[id];
-   return {title:name+' · '+t.role,lines:[['Hyökkäys',t.attack,'Kilpi',t.shield],
+   return {title:name+(g.strategy46?' '+heroTag47(g,id):'')+' · '+t.role,lines:[['Hyökkäys',t.attack,'Kilpi',t.shield],
     ['Elinvoima',t.vitality,'Nopeus',t.speed],['Kriittinen',t.critical+' %','LP / päivä',budget(g,id)]],
     foot:[p.castle,p.role].filter(Boolean).join(' · ')};
  }
@@ -72,7 +74,13 @@ function number(u,p,v){
  plate(u.c,{x:cx-d/2,y:cy-d/2,w:d,h:d},p.selected?'#12685d':'#26131b',p.selected?mint:'#e3ae67',d);
  u.txt(i+1,cx,cy,Math.max(10,d*.73),p.selected?light:gold,'center',d-2,true);
 }
-function badge(p){
+function badge(p,v){
+ if(v.city46){
+   // Leave the centre available for tap-to-move on short embedded phones.
+   const {r}=p,h=Math.min(29,r.h/2-4,Math.max(18,r.h*.32));
+   const w=Math.min(r.w-5,Math.max(h*1.25,String(p.n).length*h*.64+6));
+   return {x:r.x+r.w-w-2,y:r.y+r.h-h-2,w,h,title:'Tiedot · '+cards[p.id].name,fn:p.detail,drag40:p.drag};
+ }
  const {r}=p,h=Math.min(34,r.h*.2,r.w*.56);
  const w=Math.min(r.w*.91,Math.max(h*1.35,String(p.n).length*h*.62+6));
  return {x:center(r)-w/2,y:r.y+r.h*.96-h,w,h,title:'Tiedot · '+cards[p.id].name,fn:p.detail,drag40:p.drag};
@@ -168,7 +176,7 @@ export function hand41(s,u,v,table){
      const f=1-time*time*(3-2*time),arc=Math.sin(Math.PI*time);
      u.c.save();u.c.translate((center(old)-center(p.r))*f,(mid(old)-mid(p.r))*f-arc*(j?12:Math.min(112,v.h*.38)));
    }
-   print(s,u,p,v);
+   if(v.city46)tile46(s,u,p);else print(s,u,p,v);
    if(moving)u.c.restore();
  }
  const pointer=!moving&&prints.findLast(p=>p.hot);
@@ -176,9 +184,10 @@ export function hand41(s,u,v,table){
  s.overCard41=null;
  for(const p of prints){
    p.hot=p===focus;
-   if(p.empty){blank(u,p,v);continue}
+   if(p.hero&&v.city46&&p.empty)continue;
+   if(p.empty){if(v.city46)tile46(s,u,p);else blank(u,p,v);continue}
    if(!p.hero){
-     const b=p.badge=badge(p);
+     const b=p.badge=badge(p,v);
      if(s.exchange40&&!p.selected)b.fn=p.use;
      p.pin=over(s,b)&&(held?.key!==p.key||held.pin);
      bind(u,b,b.title,b.fn);
@@ -191,27 +200,39 @@ export function hand41(s,u,v,table){
  }
  for(const k of memory.keys())if(!alive.has(k))memory.delete(k);
 
- const stack=prints.filter(p=>!p.empty&&p!==focus);
+ // Keep the scout foremost at the gate, even when inspecting the guard.
+ if(v.city46)for(const p of prints)if(p.hero)render(p);
+ const stack=prints.filter(p=>!p.empty&&p!==focus&&!(v.city46&&p.hero));
  stack.sort((a,b)=>a.z-b.z||Math.abs((b.i??3)-3)-Math.abs((a.i??3)-3));
  for(const p of stack)render(p);
- if(focus?.empty)blank(u,focus,v);
+ if(focus?.empty&&!v.city46)blank(u,focus,v);
  for(const p of prints){
    if(p.hero||moving)continue;
-   if(p.from>=0)number(u,p,v);
+   if(!v.city46&&p.from>=0)number(u,p,v);
    if(!p.empty&&!p.hot)count(u,p,p.badge);
  }
  if(focus&&!focus.empty){
-   render(focus);
+   if(!v.city46||!focus.hero)render(focus);
    if(!focus.hero)count(u,focus,focus.info);
  }
- swapSeal(u,v.swap,swapHot);
+ if(!v.away47&&table.allowSwap!==false)swapSeal(u,v.swap,swapHot);
  const inspect=focus&&!focus.empty?focus:prints.find(p=>p.selected||!p.empty&&(p.hit&&p.hit===s.areas[s.focus]||p.infoHit&&p.infoHit===s.areas[s.focus]));
  if(inspect&&!s.drag40&&!s.m&&!(s.notice40?.until>now)&&(inspect.z>.4||inspect!==focus)){
    // Touch and keyboard previews get the same protection from old receipts
    // as a hovered print, notably alongside the drawer on a short screen.
    s.hover37=presentation(inspect);
    const side=s.reserveOpen43&&v.sideNote;
-   const top=(s.reserveOpen43&&!side?v.drawer.y:Math.min(v.y,v.rows[0].header.y))-(s.exchange40?34:0);
+   const ceiling=v.previewBottom??v.y;
+   const top=(s.reserveOpen43&&!side?v.drawer.y:Math.min(ceiling,v.rows[0].header.y))-(s.exchange40?34:0);
+   // A detached full print preserves every face and stat without covering
+   // either rank or taking pointer events away from its neighbours.
+   if(v.city46&&!side){
+     const w=Math.min(216,(top-8.5*clamp(u.H*.017,13,19)-14)/aspect);
+     if(w>=96){
+       const x=clamp(center(inspect.r)-w/2,4,u.W-w-4);
+       u.face(inspect.id,!!inspect.hero,x,top-w*aspect-8.5*clamp(u.H*.017,13,19)-11,w,null);
+     }
+   }
    ledger(s,u,inspect===focus?inspect:{...inspect,z:1},{...inspect.raised,y:side?top:Math.min(inspect.raised.y,top)});
  }
  s.cardLifts41=prints.filter(p=>p.z>0).map(p=>[p.key,p.z]);

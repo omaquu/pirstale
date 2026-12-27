@@ -10,7 +10,7 @@ const revision = build ? `?v=${encodeURIComponent(build)}` : ''
 const commands = new Set(['sync', 'turn', 'assign', 'enlist'])
 const tabs = new Set(['battle', 'inventory', 'shop', 'market', 'workshop'])
 type Reveal = { kind: KatkoPackKind; picks: number[] }
-export default function Katko43() {
+export default function Katko43({ layoutEditMode = false }: { layoutEditMode?: boolean }) {
   const [mode, setMode] = useState<'pending'|'maintenance'|'active'|'error'>('pending')
   const [retry, setRetry] = useState(0)
   const frame = useRef<HTMLIFrameElement>(null)
@@ -90,7 +90,7 @@ export default function Katko43() {
     </div>)
   return (<>
     <iframe ref={frame} title="Kätkö 0.43" src={`${import.meta.env.BASE_URL}katko43/index.html${revision}`}
-      className="katko43-frame" />
+      className="katko43-frame" data-layout-edit={layoutEditMode ? '1' : undefined} />
     {reveal && <KatkoPackOpening {...reveal} muted={false} onClose={()=>{setReveal(null);frame.current?.focus()}} />}
   </>)
 }

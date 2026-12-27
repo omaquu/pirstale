@@ -5,6 +5,8 @@ import { known, visibility } from './vision.mjs';
 import { chartScene } from './province.mjs';
 import { visibleInvaders } from './rival35.mjs';
 import { heroList } from './expedition.mjs';
+import { fort39 } from './fort39.mjs';
+import { keeps } from './map36-keeps.mjs';
 
 const radius = 6.5;
 const palette = {
@@ -125,7 +127,10 @@ function relief(g, x, y, sprites) {
   for (const p of points) {
     const a = (p.x - x) * 24,
       b = (p.y - y) * 24,
-      im = sprites[marks[p.kind]];
+      fort = g.strategy46 && (p.kind==='castle' || p.kind==='fort') && fort39(g,p);
+    // Use the surveyed world silhouette, not a stone keep at every tier.
+    const keep = fort && (keeps.get(fort.people+':'+fort.level) ?? keeps.get('iron:'+fort.level));
+    const im = keep || sprites[marks[p.kind]];
     const d = p.kind === 'castle' ? 42 : p.kind === 'fort' ? 33 : 25;
     if (im) c.drawImage(im, a - d / 2, b - d * 0.72, d, d);
     c.beginPath();
@@ -178,6 +183,10 @@ function relief(g, x, y, sprites) {
 function parchment(state, g, x, y) {
   // Include local signed chunk contents: walking reveals bits in place, while sync replaces g.
   const parts = [g.seed, g.at, g.treasures, g.mines, g.cleared, g.rev];
+  if(g.strategy46){
+    parts.push(keeps.size,g.people,g.level.castle);
+    for(const post of g.posts42)parts.push(post.id,g.owners[post.id],g.strongholds43?.[post.id]);
+  }
   for (let j = (y - 10) >> 4; j <= (y + 10) >> 4; j++)
     for (let i = (x - 10) >> 4; i <= (x + 10) >> 4; i++) parts.push(g.chart?.[`${i},${j}`]);
   const previous = cache.get(state),
@@ -261,7 +270,24 @@ export function compass(s, u, X, Y, scale, width) {
   c.translate(X, Y);
   c.scale(scale, scale);
   const frame = image('sidebar36-frame');
-  if (frame) {
+  if (s.g.strategy46) {
+    // Keep the original inlaid ring at a fixed aspect, without stretching
+    // its rectangular wings over the wood. Each tick is 7.5 degrees.
+    if(frame){
+      c.save();c.beginPath();c.arc(0,0,162,0,Math.PI*2);c.clip();
+      c.drawImage(frame,52,13,328,328,-164,-164,328,328);c.restore();
+    }
+    c.beginPath();c.arc(0,0,162,0,Math.PI*2);
+    c.strokeStyle='#e3b777';c.lineWidth=2;c.stroke();
+    c.save();
+    for(let i=0;i<48;i++){
+      c.rotate(Math.PI/24);
+      if((i+1)%6===0)continue;
+      c.fillStyle=(i+1)%3?'#eec985a6':'#fff0ac';
+      c.fillRect(-1,-158,2,(i+1)%3?4:8);
+    }
+    c.restore();
+  } else if (frame) {
     // Let only the filigree expand at the edges. The compass and its hit stay circular.
     const half = width / (2 * scale),
       wing = half - 164;
@@ -290,7 +316,7 @@ export function compass(s, u, X, Y, scale, width) {
     ['S', 0, 139],
     ['W', -138, 2],
   ])
-    c.fillText(name, a, b);
+    c.fillText(s.g.strategy46?{N:'P',E:'I',S:'E',W:'L'}[name]:name, a, b);
   c.restore();
   const R = 122 * scale;
   u.hit(X - R, Y - R, R * 2, R * 2, 'Pienoiskartta', (a = X, b = Y) => {

@@ -1,7 +1,7 @@
 // Town only. The client previews commands, never edits a formation locally.
 import {cards} from './combat.mjs';
 import {armyLimit,fieldSize,trained,waiting} from './recruit.mjs';
-import {reserve42} from './roster42.mjs';
+import {reserve42,atGate} from './roster42.mjs';
 import {slots45} from './slots45.mjs';
 import {plan43} from './muster43.mjs';
 import {gold,mint} from './ink35.mjs';
@@ -28,6 +28,7 @@ function roster(g){
 function target(v,open,x,y){
   if(inside(x,y,v.reserve)||open&&inside(x,y,v.reserveArea))return {to:-1,index:0};
   for(const [to,row] of v.rows.entries()){
+    if(row.hidden)continue;
     const index=row.slots.findIndex((_,i)=>inside(x,y,slotHit43(row,i)));
     if(index>=0)return {to,index};
   }
@@ -35,6 +36,7 @@ function target(v,open,x,y){
 function proposal(s,data,dest){
   if(!data||!dest)return;
   const {id,from,castleId}=data,{to,index}=dest;
+  if(s.deck43?.away47&&(from===1||to===1))return;
   if(from===to&&(from===-1||index===data.i))return;
   const a=[from,to,id,index];
   if(s.g.realm42)return {...plan43(s.g,a,castleId),a};
@@ -100,7 +102,7 @@ function slot(s,u,table,list,from,i,r,unit){
     key:from+'-'+(unit?.id??'empty'+i),hot:over(s,bounds),hit});
 }
 export function formation40(s,u){
-  const {W,H,c}=u,v=deckPlan41(W,H,!!s.fold40);
+  const {W,H,c}=u,v=deckPlan41(W,H,!!s.fold40,!!s.g.strategy46);
   if(s.m||s.fold40||s.reduce||performance.now()-s.swapStart44>=460)s.swapStart44=null;
   s.hover37=null;s.cardLifts41=[];s.lifting41=false;s.raisedHit41=null;
   if(s.fold40||s.m||s.drag40)s.overCard41=null;
@@ -108,7 +110,10 @@ export function formation40(s,u){
   s.drawerWasOpen43=!!s.reserveOpen43;
   if(s.fold40||s.m){s.exchange40=null;s.reserveOpen43=false}
   if(s.my>=v.y||s.drag40||s.reserveOpen43&&over(s,v.drawer))s.tip='';
-  u.hit(0,v.y,W,v.h,'',()=>{s.exchange40=null;s.reserveOpen43=false});
+  u.hit(0,v.y,W,v.h,'',(x,y)=>{
+    if(v.away47&&[v.heroes[1],v.swap,v.rows[1].area].some(r=>inside(x,y,r)))return;
+    s.exchange40=null;s.reserveOpen43=false;
+  });
   if(s.fold40){
     s.rows40=s.deck43=null;s.lift41?.clear();
     c.save();table41(s,u,v);c.restore();return;
@@ -117,6 +122,14 @@ export function formation40(s,u){
   s.deck43=v;s.rows40=v.rows;
   const list=roster(s.g),pages=Math.max(1,Math.ceil(list.reserve.length/armyLimit));
   const page=s.reserve40=clamp(s.reserve40||0,0,pages-1);
+  // Visibility belongs to this frame, never to the saved detachment. Keep the
+  // full roster for reserve42 and transfer validation even when the scout is away.
+  if(s.g.strategy46&&list.post&&!atGate(s.g,s.g,list.post.id)){
+    v.away47=v.rows[1].hidden=true;
+    s.swapStart44=null;
+    if(s.exchange40?.from===1)s.exchange40=null;
+    if(s.drag40?.data.from===1)s.drag40=null;
+  }
   const selected=s.exchange40;
   if(selected){
     const group=selected.from<0?s.reserveOpen43&&list.reserve:list.groups[selected.from];
@@ -125,8 +138,9 @@ export function formation40(s,u){
   }
   c.save();
   const table=table41(s,u,v,list,page,pages);
-  for(const [j,row] of v.rows.entries())for(const [i,r] of row.slots.entries())slot(s,u,table,list,j,i,r,list.placed[j][i]);
-  if(list.post)for(const [j,{header:r}] of v.rows.entries()){
+  const rows=v.rows.filter(row=>!row.hidden);
+  for(const [j,row] of rows.entries())for(const [i,r] of row.slots.entries())slot(s,u,table,list,j,i,r,list.placed[j][i]);
+  if(list.post)for(const [j,{header:r}] of rows.entries()){
     const title='Lähtöpaikat · '+(j?'Retki':'Linna');
     const hot=over(s,r);
     if(hot)s.tip=title;
@@ -143,7 +157,8 @@ export function formation40(s,u){
   hand41(s,u,v,table);
   if(s.swapStart44!=null){
     s.raisedHit41=s.overCard41=null;
-    u.hit(0,v.y-55,W,v.h+55,'',()=>{});
+    const top=v.previewBottom??v.y-55;
+    u.hit(0,top,W,H-top,'',()=>{});
     s.lifting41=true;
   }
   if(dest&&plan){
@@ -151,7 +166,7 @@ export function formation40(s,u){
     if(plan.index!=null)dest.index=plan.index;
     const r=dest.to<0?(inside(x,y,v.reserve)?v.reserve:v.reserveArea):v.rows[dest.to].slots[dest.index];
     if(dest.to>=0){
-      const a=fan42(v,dest.to,dest.index,0);
+      const a=v.city46?{...r,angle:0}:fan42(v,dest.to,dest.index,0);
       c.save();c.translate(a.x+a.w/2,a.y+a.h/2);c.rotate(a.angle);
       c.strokeStyle=plan.error?'#ff8b67':mint;c.lineWidth=3;c.strokeRect(-a.w/2,-a.h/2,a.w,a.h);c.restore();
     }else{
@@ -165,7 +180,7 @@ export function formation40(s,u){
     if(label){
       const side=s.reserveOpen43&&v.sideNote;
       const width=side?v.drawer.x:W;
-      const top=s.reserveOpen43&&!side?v.drawer.y:Math.min(v.y,v.rows[0].header.y);
+      const top=s.reserveOpen43&&!side?v.drawer.y:Math.min(v.previewBottom??v.y,v.rows[0].header.y);
       hint(side?{...u,W:width}:u,label,!note&&!plan?.error,width/2,Math.max(2,top-33));
     }
   }

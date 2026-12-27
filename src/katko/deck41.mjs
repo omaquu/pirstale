@@ -2,7 +2,7 @@
 const rect=(x,y,w,h)=>({x,y,w,h});
 const clamp=(v,l,h)=>Math.max(l,Math.min(v,h));
 const portrait=(W,H)=>W<740 && H>W*.8 || W<540;
-export function deckHeight41(W,H,folded=false) {
+export function deckHeight41(W,H,folded=false,strategy46=false) {
   if(folded)return W<580?79:H<510?44:54;
   return Math.round(portrait(W,H) ? Math.min(H*.5,Math.max(320,W*1.07))
     : Math.min(H*.48,Math.max(172,Math.min(W*.201,H*.34))));
@@ -11,8 +11,8 @@ function slots(area){
   const w=area.w/7;
   return Array.from({length:7},(_,i)=>rect(area.x+i*w,area.y,w,area.h));
 }
-export function deckPlan41(W,H,folded=false) {
-  const h=deckHeight41(W,H,folded),y=H-h;
+export function deckPlan41(W,H,folded=false,strategy46=false) {
+  const h=deckHeight41(W,H,folded,strategy46),y=H-h;
   const phone=portrait(W,H), short=h<218;
   const pad=Math.round(clamp(h*.035,5,phone?10:14));
   if(folded){

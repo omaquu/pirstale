@@ -1,4 +1,6 @@
 // Menu metalwork and illustrated entries. All positions are CSS canvas pixels.
+import {sigil52} from './sigil52.mjs';
+import {armsArt49} from './armsArt49.mjs';
 import { image } from './ink35.mjs';
 import { icon, resource } from './ornament36.mjs';
 import { houseArt36 } from './town35.mjs';
@@ -139,6 +141,8 @@ export function illustrate(s,u,m,x,y,w,h) {
       sprite(locations[p.kind],cx-t/2,cy-t/2,t,t);
     }
   }else if(m.art!=null){
+    if(String(m.art).startsWith('sigil52-'))return sigil52(c,cx,cy,d,m.art.slice(8));
+    if(m.art==='engine49'||String(m.art).startsWith('wall49-'))return armsArt49(c,cx,cy,d,m.art);
     if(String(m.art).startsWith('pack42'))sprite(m.art,cx-d*.32,cy-d*.48,d*.64,d*.96);
     else{
       c.save();c.beginPath();c.arc(cx,cy,d*.44,0,Math.PI*2);c.clip();sprite(m.art,cx-d*.45,cy-d*.45,d*.9,d*.9,true);c.restore();

@@ -112,6 +112,23 @@ with sync_playwright() as pw:
       const alpha=(img,y,h)=>img.getContext('2d').getImageData(0,y,img.width,h).data.some((v,i)=>i%4===3&&v>128);
       return alpha(image.rider64,0,180)&&!alpha(image.steed64,0,100)&&alpha(image.steed64,250,100)&&!alpha(image.rider64,290,90);
     }'''), 'Separate transparent rider and horse paintings required'
+    # The legs must extend from the waist to the stirrups on the rider layer,
+    # never on the horse. Sample at 2x, excluding the hem and the horse's legs.
+    legs=ev('''()=>Array.from({length:8},(_,d)=>{
+      const a=dress63(mapRides['ride0_'+d],d,look()).rider64;
+      const alpha=a.getContext('2d').getImageData(0,0,a.width,a.height).data;
+      const rows=[];
+      for(let y=200;y<288;y++){
+        const xs=[];
+        for(let x=0;x<a.width;x++)if(alpha[(y*a.width+x)*4+3]>100)xs.push((x-a.width/2)/2);
+        rows.push(xs);
+      }
+      return {joined:rows.slice(0,72).every(r=>r.length>=5),foot:rows.slice(72).flat()};
+    })''')
+    for d,leg in enumerate(legs):
+        foot=leg['foot'];assert leg['joined'] and foot,('missing leg',d)
+        if d in (2,6):assert min(foot)<-18 and max(foot)>18 and all(abs(x)>8 for x in foot),d
+        if d in (0,4):assert max(x*(1 if d==0 else -1) for x in foot)>9,d
     day,night=ev('[data(1),data(1,0)]')
     print('day/night',day,night)
     assert day['count'] and day['light']>night['light']*1.12

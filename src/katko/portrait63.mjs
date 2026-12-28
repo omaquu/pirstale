@@ -28,23 +28,30 @@ function steed(dir){
   c.drawImage(sheets64.saddles64,cell%3*384,Math.floor(cell/3)*384,384,384,-h/2,side?57:67,h,h);
   horses.set(dir,c.canvas);return c.canvas;
 }
-// Only the tack is procedural. The boot is in front of the blanket but
-// underneath the painted waist; the far leg is hidden by the barrel.
-function stirrup(c,x,y,side){
-  c.save();c.translate(x,y);c.scale(side,1);
-  const leather=c.createLinearGradient(-7,0,10,0);
-  for(const [p,col] of [[0,'#1c1219'],[.32,'#553124'],[.55,'#8e6240'],[.82,'#392325'],[1,'#130e11']])leather.addColorStop(p,col);
-  c.fillStyle=leather;c.strokeStyle='#1d1517';c.lineWidth=1;
-  const boot=new Path2D('M-10 -6 Q10 -9 11 5 L6 24 Q16 26 14 29 L-4 29 L0 7 Q-9 5 -10 -6Z');
-  c.fill(boot);c.stroke(boot);c.strokeStyle='#d9ad68';c.stroke(new Path2D('M-1 9L10 10M-4 22L-4 30H13L14 25'));
-  c.restore();
+// Hip, bent knee, heel and stirrup are one painting. These bounds are in
+// saddle space (192 units high), not relative to the width of the Hero's cape.
+function seatLegs(c,view){
+  function leg(cell,left,top,width,height,flip=false){
+    c.save();
+    if(flip)c.scale(-1,1);
+    c.drawImage(sheets64.stirrups65,cell%2*192,Math.floor(cell/2)*256,192,256,left,top,width,height);
+    c.restore();
+  }
+  // The barrel hides the far leg except when looking straight along the spine.
+  if(view===0)leg(0,-14,90,33,55);
+  if(view===1)leg(1,-26,89,32,55);
+  if(view===3)leg(3,0,89,32,54);
+  if(view===2||view===4){
+    for(const flip of [false,true]){
+      if(view===2)leg(2,3,91,32,52,flip);
+      else leg(3,1,90,28,52,flip);
+    }
+  }
 }
 function seated(dir,look){
   const [view,width,x,y]=views[angles[dir]],c=surface(width);
   c.scale(mirror(dir),1);
-  if(view===0||view===1)stirrup(c,x+(view===0?1:-10),y-3,1);
-  if(view===3)stirrup(c,x+3,y-3,1);
-  if(view===2||view===4)for(const side of [-1,1])stirrup(c,side*20,y,side*.7);
+  seatLegs(c,view);
   const rear=dir>=5;
   if(rear){
     // Dye the back of the cloak only; keep the painting's woven highlights.
@@ -52,7 +59,7 @@ function seated(dir,look){
     c.quadraticCurveTo(x,y+21,x-20,y+14);c.closePath();c.clip();
     c.fillStyle=look.palette[2];c.fillRect(x-21,y-36,42,60);c.restore();
   }
-  sprite(c,look,rear,x,y+2,view===0?54:58,63);
+  sprite(c,look,rear,x,y-1,view===0?49:52,58);
   if(rear){
     c.globalCompositeOperation='source-atop';c.fillStyle=look.palette[2]+'78';c.fillRect(x-31,y-32,62,50);
     c.fillStyle=look.palette[0]+'59';c.fillRect(x-28,y-64,56,32);
@@ -60,7 +67,7 @@ function seated(dir,look){
   return c.canvas;
 }
 export function dress63(legacy,dir,look){
-  if(!sheets64.scouts64||!sheets64.saddles64)return legacy;
+  if(!sheets64.scouts64||!sheets64.saddles64||!sheets64.stirrups65)return legacy;
   const key=`${dir}/${look.id}/${look.mode}`;
   if(cache.has(key))return cache.get(key);
   const [view,w,x]=views[angles[dir]],c=surface(w),tile=c.canvas;

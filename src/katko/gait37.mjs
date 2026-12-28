@@ -33,11 +33,11 @@ const fragmentShader = `
 varying vec2 v;
 uniform sampler2D skin;
 uniform vec4 anchors;
-uniform float beat,amount,clock,wind,dir,lift;
+uniform float beat,amount,clock,wind,dir,lift,hoofStart;
 void main(){
  vec2 p=v*1.24-.12;
  float side=cos(dir*.78539816), front=sin(dir*.78539816);
- float leg=smoothstep(.706,1.,p.y);
+ float leg=smoothstep(hoofStart,1.,p.y);
  float turn=abs(side);
  float cape=(1.-smoothstep(.025,.19,abs(p.y-.406)))*smoothstep(.015,.39,(.5-p.x)*side);
  p.y+=lift*(1.-leg)+wind*.013*cape*sin(4.5*clock+9.*p.x);
@@ -63,7 +63,7 @@ function makePainter() {
     camera = new OrthographicCamera(-1, 1, 1, -1, 0, 2);
   const cache = new Map(),
     uniforms = Object.fromEntries(
-      ['skin', 'anchors', 'beat', 'amount', 'clock', 'wind', 'dir', 'lift'].map((k) => [k, { value: 0 }]),
+      ['skin', 'anchors', 'beat', 'amount', 'clock', 'wind', 'dir', 'lift', 'hoofStart'].map((k) => [k, { value: 0 }]),
     );
   uniforms.anchors.value = new Vector4();
   const material = new ShaderMaterial({
@@ -90,6 +90,8 @@ function makePainter() {
     }
     uniforms.skin.value = tex;
     uniforms.anchors.value.fromArray((im.steed64 ? paintedFeet : feet)[dir]);
+    // Keep the new stirrups rigid with the saddle; only bend below the soles.
+    uniforms.hoofStart.value = im.steed64 ? 146/192 : .706;
     uniforms.dir.value = dir;
     uniforms.beat.value = (motion?.phase || 0) * Math.PI * 2 * 1.3;
     uniforms.amount.value = motion ? (motion.weight ?? 1) : 0;

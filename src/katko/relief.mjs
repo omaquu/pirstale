@@ -23,14 +23,15 @@ const needed = keys
     // Do not block the town on hundreds of unused material maps.
     .filter(k=>!globalThis.document?.querySelector?.('meta[name=katko43]') || /^(mill|court$|ironCourt$|crew$|[no]?land\d+|[no]?v\d+|boat|ride|soil)/.test(k))
 ;
-for(const name of ['scouts64','saddles64'])if(ART[name])needed.push(name);
+const mountSheets=['scouts64','saddles64','stirrups65'];
+for(const name of mountSheets)if(ART[name])needed.push(name);
 let assetCursor=0;
 async function decodeNext(){
  while(assetCursor<needed.length){
   const key=needed[assetCursor++],im=art[key]=new Image();
   im.src=ART[key];
   try {await im.decode()} catch(error){throw new Error('Kuva ei auennut: '+key,{cause:error})}
-  if(key==='scouts64'||key==='saddles64')sheets64[key]=im;
+  if(mountSheets.includes(key))sheets64[key]=im;
   if(key.startsWith('ride'))mapRides[key]=unflag51(im,Number(key.at(-1)));
  }
 }

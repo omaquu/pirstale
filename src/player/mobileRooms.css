@@ -1,0 +1,132 @@
+/* The Kätkö frame and extension own their navigation. Never rewrite saved desktop panel positions. */
+.mobile-room-toggle, .mobile-chat-toggle, .wv2-jump { display:none; }
+@media (max-width:1024px) {
+  .player-hub[data-room-menu] {
+    --studio-h:46px;
+    --nav-h:54px;
+    --room-top:calc(var(--studio-h) + var(--nav-h));
+    --room-bottom:calc(68px + env(safe-area-inset-bottom, 0px));
+    min-height:0;
+    height:calc(100dvh - var(--studio-h));
+    scroll-padding-top:var(--nav-h);
+    scroll-padding-bottom:var(--room-bottom);
+  }
+  [data-room-menu] .v2-top-chrome {
+    top:var(--studio-h); z-index:75;
+    display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center;
+    padding:4px max(8px,env(safe-area-inset-right)) 5px max(8px,env(safe-area-inset-left)); gap:6px;
+    max-height:calc(100dvh - var(--studio-h)); overflow-y:auto; overscroll-behavior:contain;
+    background:linear-gradient(180deg,#20192d,#100d19); border-bottom:1px solid #856338;
+    pointer-events:auto;
+  }
+  [data-room-menu] .mobile-room-toggle {
+    display:flex; align-items:center; gap:9px; min-height:44px; padding:4px 10px;
+    color:#ffedc5; background:linear-gradient(#49345a,#271e36); border:1px solid #947043;
+    border-radius:8px; font-size:14px; font-weight:700; pointer-events:auto;
+  }
+  .mobile-room-toggle span {color:#ffd988;font-size:19px;line-height:1}
+  [data-room-menu] .v2-top-chrome .v2-draggable,
+  [data-room-menu] .v2-arena-stage .v2-draggable {
+    transform:none !important; translate:none !important; zoom:1 !important;
+    min-width:0; width:auto !important; height:auto !important; touch-action:auto;
+  }
+  [data-room-menu] .v2-top-chrome :is(.v2-brand-logo,.v2-util-gear:not(:last-child)),
+  [data-room-menu="closed"] .v2-top-left-col,
+  [data-room-menu="closed"] .v2-top-right-row > :not(.v2-gold-pill,.mobile-chat-toggle) {display:none}
+  [data-room-menu] .v2-top-right-row .mobile-chat-toggle {
+    display:grid;place-items:center;min-width:42px;padding:0;border:1px solid #765637;
+    border-radius:8px;background:#31233f;color:#ffedc5;font-size:17px;
+  }
+  [data-room-menu] .v2-floating-chat-anchor:not(:has(.v2-chat-box)) {display:none}
+  [data-room-menu] .v2-floating-chat-anchor .v2-chat-messages {max-height:calc(100dvh - 270px)}
+  [data-room-menu] .v2-top-right {min-width:0; padding:0; border:0; background:none; box-shadow:none}
+  [data-room-menu] .v2-top-right-row {
+    display:flex; flex-wrap:wrap; justify-content:center; gap:5px; padding:0; border:0; background:none; box-shadow:none;
+  }
+  [data-room-menu] .v2-gold-pill {font-size:13px; padding:6px; margin:0; max-width:38vw; white-space:normal; overflow-wrap:anywhere}
+  [data-room-menu="open"] .v2-top-chrome {grid-template-columns:minmax(0,1fr);padding-bottom:10px}
+  [data-room-menu="open"] :is(.v2-top-left-col,.v2-nav-panel) {align-items:stretch; min-width:0}
+  [data-room-menu="open"] .v2-nav-dock {
+    width:100%; max-width:none; display:grid; grid-template-columns:repeat(2,minmax(0,1fr));
+    box-sizing:border-box; padding:4px; box-shadow:none; backdrop-filter:none;
+  }
+  [data-room-menu="open"] .v2-nav-dock .v2-nav-btn {
+    flex-direction:row; min-width:0; width:100%; justify-content:flex-start; min-height:44px;
+    font-size:13px; padding:5px 7px; gap:7px; white-space:normal;
+  }
+  [data-room-menu] .v2-nav-ico {font-size:16px; width:19px}
+  [data-room-menu] .v2-top-right-row button {min-height:42px; font-size:13px}
+  [data-room-menu] .account-menu {max-width:100%; flex-wrap:wrap; justify-content:center}
+  [data-room-menu] .v2-banners {top:var(--room-top);width:calc(100% - 20px);min-width:0}
+  [data-room-menu] .v2-fullstage:not(.is-3d-bleed) {
+    width:100%; min-width:0; padding:calc(var(--nav-h) + 6px) 9px var(--room-bottom); box-sizing:border-box;
+  }
+  .player-hub[data-room-menu][data-ui] .v2-fullstage.is-binder-bleed {top:var(--room-top);padding:4px;min-height:0}
+  [data-room-menu] .v2-floating-chat-anchor {
+    right:8px;bottom:calc(8px + env(safe-area-inset-bottom)); max-width:calc(100vw - 16px);
+    transform:none !important; translate:none !important; zoom:1 !important; height:auto !important; touch-action:auto;
+  }
+  [data-room-menu] .v2-floating-chat-anchor.is-left {left:8px;right:auto}
+
+  /* Stack the workbench, keeping navigation available even after a long inventory scroll. */
+  [data-room-menu] .wv2-root {padding:0; min-width:0; overflow:visible;gap:4px}
+  [data-room-menu] .wv2-jump {
+    display:flex; position:sticky; top:var(--nav-h); z-index:8; gap:3px;
+    background:#140f1d; padding:4px; border:1px solid #705134; border-radius:9px;
+  }
+  [data-room-menu] .wv2-jump button {
+    flex:1 0 auto; min-height:42px; padding:3px; border:1px solid #6c5134; border-radius:5px;
+    background:linear-gradient(#362735,#1f1721); color:#ffe8b6; font-size:clamp(12px,3.55vw,15px); font-weight:700;
+  }
+  [data-room-menu] .wv2-jump button:active {background:#624467}
+  [data-room-menu] .wv2-root :is(.wv2-filter-tabs button,.wv2-source-tabs button,.wv2-mini-btn,.wv2-special-chip,.wv2-tray-move-btn) {min-height:40px}
+  [data-room-menu] .wv2-root .wv2-mini-btn {white-space:normal;overflow-wrap:anywhere}
+  /* The inspection card and its actions can be taller than a phone. Keep the
+     close button reachable without scrolling the collection behind it. */
+  [data-room-menu] .wv2-root [role="dialog"] {
+    top:var(--room-top); box-sizing:border-box; padding:8px 8px max(16px,env(safe-area-inset-bottom));
+    display:flex; flex-direction:column; align-items:center; justify-content:flex-start;
+    overflow-y:auto; overscroll-behavior:contain;
+  }
+  [data-room-menu] .wv2-root [role="dialog"] > * {margin-block:auto; flex:none; max-width:100%}
+  [data-room-menu] .wv2-root .v2-inspect-actions {justify-content:center; gap:6px;max-width:100%}
+  [data-room-menu] .wv2-root .v2-inspect-actions button {min-height:44px;max-width:100%;white-space:normal}
+  [data-room-menu] .wv2-group-modal {max-height:100%;padding:10px;overflow:auto;box-sizing:border-box}
+  [data-room-menu] .wv2-group-list {flex-shrink:0;max-height:none}
+  [data-room-menu] .wv2-group-row {grid-template-columns:74px minmax(0,1fr);gap:8px}
+  [data-room-menu] .wv2-group-actions {grid-column:1/-1;flex-direction:row;align-items:center}
+  [data-room-menu] .wv2-root .wv2-grid {grid-template-columns:minmax(0,1fr);gap:16px;margin-top:8px}
+  [data-room-menu] .wv2-grid .wv2-panel {scroll-margin-top:58px; min-width:0; width:100%; box-sizing:border-box; padding:6px}
+  [data-room-menu] .wv2-selected-card-stage .card-stage {width:min(270px,100%,41dvh); max-width:100%}
+  [data-room-menu] :is(.wv2-source-tabs,.wv2-filter-tabs,.wv2-catalog-filters-row,.wv2-gear-socket-head) {flex-wrap:wrap;gap:4px}
+  [data-room-menu] .wv2-craft-portal-btn {min-width:0; max-width:100%;box-sizing:border-box}
+  [data-room-menu] .wv2-fusion-stage {grid-template-columns:minmax(0,1fr); min-width:0; max-width:100%}
+  [data-room-menu] .wv2-fusion-inputs {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:min(420px,100%);gap:8px}
+  [data-room-menu] .wv2-fusion-stage :is(.wv2-slot-block,.wv2-input-card,.wv2-fusion-result,.wv2-result-anchor,.wv2-result-card-wrap,.card-stage,.hero-face,.wv2-sacred-empty-card) {
+    min-width:0; max-width:100% !important; box-sizing:border-box;
+  }
+  [data-room-menu] .wv2-result-anchor {flex:0 1 270px}
+  [data-room-menu] .wv2-result-empty-card {width:100%}
+  [data-room-menu] .wv2-fusion-stage {overflow:clip; overflow-clip-margin:6px}
+  [data-room-menu] .wv2-fusion-stage :is(.wv2-result-gold-ring,.wv2-slot-runering) {max-width:100%}
+
+  [data-room-menu] .v2-arena-stage {padding-top:var(--nav-h); padding-bottom:var(--room-bottom)}
+  [data-room-menu] .v2-arena-stage :is(.v2-boss-hud,.v2-bottom-dock-wrap,.v2-chat-anchor,.v2-combat-log-anchor,.v2-status-anchor) {
+    width:calc(100% - 16px) !important; min-width:0; left:auto; margin-inline:auto; box-sizing:border-box;
+  }
+  [data-room-menu] .v2-dock-bar {grid-template-columns:minmax(0,1fr)}
+  [data-room-menu] .auction-3d-overlay {padding:var(--room-top) 8px 0 !important}
+  [data-room-menu] .auction-3d-overlay .auction-house-wings {overflow-y:auto; pointer-events:auto; padding-bottom:var(--room-bottom)}
+  .player-hub[data-room-menu][data-ui] .auction-wings {grid-template-columns:minmax(0,1fr) !important;flex:none;pointer-events:auto}
+  [data-room-menu] .auction-wing {max-height:none;min-width:0}
+  [data-room-menu] .auction-wing-center {display:none}
+  .player-hub[data-room-menu][data-ui][data-v2-tab="shop"] .merchant-room-3d {padding:calc(var(--room-top) + 6px) 8px 8px !important}
+  [data-room-menu] .auction-topbar-row {flex-wrap:wrap}
+  .player-hub[data-room-menu][data-ui] .auction-topbar-row .player-button {padding:7px 10px !important;font-size:13px !important}
+}
+@media (max-width:550px) {
+  [data-room-menu] .wv2-root .wv2-catalog-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (min-width:640px) and (max-width:1024px) {
+  [data-room-menu="open"] .v2-nav-dock {grid-template-columns:repeat(4,minmax(0,1fr))}
+}

@@ -38,6 +38,7 @@ import './player.css'
 import './rooms.css'
 import './uiV2.css'
 import './roomsV2.css'
+import './mobileRooms.css'
 
 type Tab = 'battle' | 'hideout' | 'workshop' | 'inventory' | 'binder' | 'market' | 'shop' | 'slots' | 'log' | 'wiki'
 type EconomyResult = Action & Partial<SlotResult> & {
@@ -138,6 +139,7 @@ export default function PlayerHub() {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [layoutEditMode, setLayoutEditMode] = useState(false)
   const [katkoUtilities, setKatkoUtilities] = useState(false)
+  const [roomMenu, setRoomMenu] = useState(false)
   const [v2RoomChatOpen, setV2RoomChatOpen] = useState(false)
   const extension = isTwitchExtension()
   const useV2Ui = !extension
@@ -176,6 +178,30 @@ export default function PlayerHub() {
   const [casinoLoaded, setCasinoLoaded] = useState(false)
   const [tab, setTab] = useState(activeTab)
   const { ref: navRef, logo } = useKatkoNavigation(tab, uiSettings, v2RoomChatOpen)
+  useEffect(() => {
+    setRoomMenu(false)
+    setKatkoUtilities(false)
+    if (tab !== 'hideout' && window.matchMedia('(max-width: 1024px)').matches) {
+      navRef.current?.closest('.player-hub')?.scrollTo(0, 0)
+    }
+  }, [tab, navRef])
+  useEffect(() => {
+    if (!roomMenu) return
+    const outside = (e: PointerEvent) => {
+      if (!navRef.current?.contains(e.target as Node)) setRoomMenu(false)
+    }
+    const escape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      setRoomMenu(false)
+      navRef.current?.querySelector<HTMLButtonElement>('.mobile-room-toggle')?.focus()
+    }
+    document.addEventListener('pointerdown', outside)
+    document.addEventListener('keydown', escape)
+    return () => {
+      document.removeEventListener('pointerdown', outside)
+      document.removeEventListener('keydown', escape)
+    }
+  }, [roomMenu, navRef])
   function resetLayout() {
     if (tab === 'hideout') {
       logo.onMove({ x: 0, y: 0 })
@@ -916,6 +942,7 @@ export default function PlayerHub() {
           className="player-hub"
           data-ui="v2"
           data-v2-tab={tab}
+          data-room-menu={tab === 'hideout' ? undefined : roomMenu ? 'open' : 'closed'}
           data-katko-tools={tab === 'hideout' && katkoUtilities ? 'open' : undefined}
           data-layout-edit={layoutEditMode ? '1' : undefined}
         >
@@ -963,6 +990,13 @@ export default function PlayerHub() {
           )}
 
           <header ref={navRef} className="v2-top-chrome">
+            {tab !== 'hideout' && (
+              <button type="button" className="mobile-room-toggle" aria-expanded={roomMenu}
+                aria-label={`Pelivalikko: ${tabs[tab][0]}`} onClick={() => setRoomMenu(open => !open)}>
+                <span aria-hidden="true">{roomMenu ? '×' : '☰'}</span>
+                {roomMenu ? 'Sulje valikko' : tabs[tab][0]}
+              </button>
+            )}
             {tab === 'hideout' && !layoutEditMode && (
               <button type="button" className="katko-tools61" aria-label="Lisävalikko"
                 aria-expanded={katkoUtilities} onClick={() => setKatkoUtilities(open => !open)}>
@@ -1004,7 +1038,7 @@ export default function PlayerHub() {
                         className={`v2-nav-btn ${hasCasinoBoost ? 'is-casino-boost' : ''}`}
                         aria-pressed={tab === id}
                         title={hasCasinoBoost ? `Kasinon peleissä (Onnenpotti, Onnenpyörä, Kourakone) nyt ${activeBoost.multiplier}× boost${boostMmss ? ` (${boostMmss} jäljellä)` : ''}` : undefined}
-                        onClick={() => goTo(id)}
+                        onClick={() => { setRoomMenu(false); goTo(id) }}
                       >
                         <span className="v2-nav-ico" aria-hidden="true">{icon}</span>
                         <span>{label}</span>
@@ -1033,14 +1067,20 @@ export default function PlayerHub() {
             >
               <div className="v2-top-right-row">
                 <span className="v2-gold-pill"><PirstaleCoinIcon size={19} /> {state ? gold(balance) : '– kultaa'}</span>
+                {tab !== 'hideout' && tab !== 'battle' && (
+                  <button type="button" className="mobile-chat-toggle" aria-label={v2RoomChatOpen ? 'Piilota chat' : 'Avaa chat'}
+                    aria-expanded={v2RoomChatOpen} onClick={() => { setRoomMenu(false); setV2RoomChatOpen(open => !open) }}>
+                    <span aria-hidden="true">💬</span>
+                  </button>
+                )}
                 {availableTab('log') && (
-                  <button type="button" className="v2-util-btn" aria-pressed={tab === 'log'} onClick={() => goTo('log')}>
+                  <button type="button" className="v2-util-btn" aria-pressed={tab === 'log'} onClick={() => { setRoomMenu(false); goTo('log') }}>
                     <span>📜 Loki</span>
                     {unreadActivityCount > 0 && <span className="v2-nav-badge" style={{ position: 'static' }}>{unreadActivityCount > 9 ? '9+' : unreadActivityCount}</span>}
                   </button>
                 )}
                 {availableTab('wiki') && (
-                  <button type="button" className="v2-util-btn" aria-pressed={tab === 'wiki'} onClick={() => goTo('wiki')}>
+                  <button type="button" className="v2-util-btn" aria-pressed={tab === 'wiki'} onClick={() => { setRoomMenu(false); goTo('wiki') }}>
                     📖 Peliwiki
                   </button>
                 )}
@@ -1079,7 +1119,7 @@ export default function PlayerHub() {
                   className="v2-util-gear"
                   title="Asetukset & UI-tyyli"
                   aria-label="Asetukset"
-                  onClick={() => setSettingsOpen(true)}
+                  onClick={() => { setRoomMenu(false); setSettingsOpen(true) }}
                 >
                   ⚙
                 </button>

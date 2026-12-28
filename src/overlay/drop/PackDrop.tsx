@@ -294,9 +294,13 @@ function useDrop() {
     if (!live) return
     let request: AbortController | undefined
     let tick: number | undefined
-    async function poll() {
+    let lastWake = -Infinity
+    async function poll(wake = false) {
+      // Slow responses may outlive one poll interval. Only a source wake supersedes them.
+      if (request && !wake) return
       request?.abort()
       const controller = request = new AbortController()
+      const deadline = window.setTimeout(() => controller.abort(), 6000)
       const sent = performance.now()
       try {
         const response = await fetch(source, { method: 'GET', credentials: 'omit', cache: 'no-store', signal: controller.signal })
@@ -320,10 +324,32 @@ function useDrop() {
         if (drop || validChest) tick = window.setInterval(update, 60)
         update()
       } catch { /* An interrupted poll must not pause the deadline. */ }
+      finally {
+        clearTimeout(deadline)
+        if (request === controller) request = undefined
+      }
     }
+    const wake = (event: Event) => {
+      if (event.type === 'pageshow' && !(event as PageTransitionEvent).persisted) return
+      if (event.type.startsWith('obsSource')) {
+        const detail = (event as CustomEvent).detail
+        if (detail?.active === false || detail?.visible === false) return
+      } else if (document.hidden) return
+      const now = performance.now()
+      if (now - lastWake < 350) return
+      lastWake = now
+      void poll(true)
+    }
+    const events = ['online', 'pageshow', 'obsSourceVisibleChanged', 'obsSourceActiveChanged']
+    events.forEach(name => window.addEventListener(name, wake))
+    document.addEventListener('visibilitychange', wake)
     void poll()
-    const interval = setInterval(poll, 2000)
-    return () => { request?.abort(); clearInterval(interval); clearInterval(tick) }
+    const interval = window.setInterval(() => void poll(), 2000)
+    return () => {
+      events.forEach(name => window.removeEventListener(name, wake))
+      document.removeEventListener('visibilitychange', wake)
+      request?.abort(); clearInterval(interval); clearInterval(tick)
+    }
   }, [])
   return snapshot
 }
@@ -443,6 +469,10 @@ export default function PackDrop() {
   }, [drop?.id, drop?.phase, visible])
 
   const lastPlayedChestCue = useRef('')
+  // Chests and rolls share one persistent OBS source. Register every hook
+  // before the chest branch so switching alerts cannot unmount the poller.
+  const lastLiveRollKey = useRef('')
+  const liveRollAnimRef = useRef<{ name: string; roll: number; startedAt: number; seq: number } | null>(null)
   useEffect(() => {
     if (!activeChest) return
     const cueKey = activeChest.kind === 'found' ? `${activeChest.id}:found` : `${activeChest.id}:item:${itemIdx}`
@@ -503,8 +533,6 @@ export default function PackDrop() {
     </aside>
   }
 
-  const lastLiveRollKey = useRef('')
-  const liveRollAnimRef = useRef<{ name: string; roll: number; startedAt: number; seq: number } | null>(null)
   const latestRollKey = drop?.phase === 'open' && drop.latestRoll
     ? `${drop.id}:${drop.latestRoll.name}:${drop.latestRoll.roll}:${drop.latestRoll.rolledAt}`
     : ''

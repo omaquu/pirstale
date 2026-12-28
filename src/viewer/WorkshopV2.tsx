@@ -431,7 +431,7 @@ function HeroSpecialsBar({ draft, maxWidth }: { draft: Draft; maxWidth?: number 
         </div>
       )}
       <div className="wv2-hero-specials-head">
-        <span>✦ Erikoisstatsit &amp; buffit <em className="wv2-specials-hint">(vie hiiri päälle)</em></span>
+        <span>✦ Erikoisstatsit &amp; buffit <em className="wv2-specials-hint">(valitse kuvake)</em></span>
         <strong>⚡ Voima {power}</strong>
       </div>
       <div className="wv2-hero-specials-grid">
@@ -443,6 +443,7 @@ function HeroSpecialsBar({ draft, maxWidth }: { draft: Draft; maxWidth?: number 
             type="button"
             className={`wv2-special-chip is-${b.tone} ${hoveredKey === b.key ? 'is-hovered' : ''}`}
             onMouseEnter={() => setHoveredKey(b.key)}
+            onClick={() => setHoveredKey(b.key)}
             onFocus={() => setHoveredKey(b.key)}
             onBlur={() => setHoveredKey((cur) => (cur === b.key ? null : cur))}
           >
@@ -504,6 +505,13 @@ export default function WorkshopV2({
   onSaveChange: (updater: Save | ((current: Save) => Save)) => void
 }) {
   const [subTab, setSubTab] = useState<SubTab>(() => location.hash === '#workshop/fusion' ? 'fusion' : 'workshop')
+  const workbench = useRef<HTMLDivElement>(null)
+  const jumpTo = (selector: string) => workbench.current?.querySelector(selector)?.scrollIntoView({ block: 'start', inline: 'nearest' })
+  useLayoutEffect(() => {
+    if (window.matchMedia('(max-width: 1024px)').matches) {
+      workbench.current?.closest('[data-room-menu]')?.scrollTo(0, 0)
+    }
+  }, [subTab])
   const [workshopTray, setWorkshopTray] = useState<WorkshopTray>(() => loadWorkshopTray(save.profile))
   const [catalogSource, setCatalogSource] = useState<'workbench' | 'vault'>(() => {
     const initial = loadWorkshopTray(save.profile)
@@ -1633,8 +1641,22 @@ export default function WorkshopV2({
   return (
     <div
       className="wv2-root"
+      ref={workbench}
       style={{ ['--wv2-card-back-url' as string]: `url("${basePath}cards/nyx/usvavala/reverse.webp")` }}
     >
+      {!requiresLogin && (
+        <nav className="wv2-jump" aria-label="Korttipajan osiot">
+          {subTab === 'workshop' ? <>
+            <button type="button" onClick={() => jumpTo('.wv2-left-col')}>Kortti</button>
+            <button type="button" onClick={() => jumpTo('.wv2-equip-station')}>Varusteet</button>
+            <button type="button" onClick={openFusionEmpty}>Valmistus</button>
+          </> : <>
+            <button type="button" onClick={() => setSubTab('workshop')}>Korttipaja</button>
+            <button type="button" onClick={() => jumpTo('.wv2-center-altar')}>Valmistus</button>
+          </>}
+          <button type="button" onClick={() => jumpTo('.wv2-right-col')}>Kokoelma</button>
+        </nav>
+      )}
       {status && (
         <div className={`wv2-status-banner ${lastUpgrade ? (lastUpgrade.succeeded ? 'is-ok' : 'is-fail') : ''}`} role="status">
           {status}
@@ -1923,7 +1945,7 @@ export default function WorkshopV2({
                   </div>
                 </>
               ) : (
-                <p className="wv2-muted-note">Valitse hahmokortti oikealta aloittaaksesi varustamisen.</p>
+                <p className="wv2-muted-note">Valitse hahmokortti kokoelmasta aloittaaksesi varustamisen.</p>
               )}
             </section>
           ) : (
@@ -2232,7 +2254,7 @@ export default function WorkshopV2({
                               <SacrificeCardBack card={cardBackRef} />
                               <div className="wv2-sacred-empty-content is-cardback-overlay">
                                 <strong>Valitse pohjakortti</strong>
-                                <small>Klikkaa <b>✦ Pohjaksi</b> tai vedä hahmo, ase tai varuste oikealta</small>
+                                <small>Valitse <b>✦ Pohjaksi</b> tai vedä hahmo, ase tai varuste kokoelmasta</small>
                               </div>
                             </div>
                           )}
@@ -2243,7 +2265,7 @@ export default function WorkshopV2({
                           ? `${fusionTierInfo.label} · ${maxGearSlotsForTier(fusionHeroRow.hero) + 1}/6 paikkaa`
                           : gearBaseItem && gearTierInfo
                             ? `${gearTierInfo.label} · ${slotLabels[gearBaseItem.slot]}${gearBaseAw ? ` · Laatu ${gearBaseAw.qualityPct}%` : ''}`
-                            : 'Tyhjä paikka — valitse kortti oikealta'}
+                            : 'Tyhjä paikka — valitse kortti kokoelmasta'}
                       </small>
                     </div>
 
@@ -2386,7 +2408,7 @@ export default function WorkshopV2({
                           </div>
                         </div>
                         <p className="wv2-result-empty-tip">
-                          Valitse tai raahaa pohjakortti oikealta listasta — hahmokortit avaavat lisävarustepaikkoja, ja ase- tai varustekortit avaavat ja parantavat lukittuja ominaisuuksia.
+                          Valitse tai vedä pohjakortti kokoelmasta — hahmokortit avaavat lisävarustepaikkoja, ja ase- tai varustekortit avaavat ja parantavat lukittuja ominaisuuksia.
                         </p>
                       </>
                     ) : fusionHeroRow ? (

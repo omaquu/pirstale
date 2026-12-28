@@ -4,11 +4,11 @@ import {air,climate} from '../../src/katko/traces.mjs';
 import {terrain} from '../../src/katko/land.mjs';
 import {track,sample} from '../../src/katko/motion37.mjs';
 
-test('dry turf takes alternating hoofprints; rebasing, rest and sea never drag the trail',()=>{
+test('snow-covered turf takes alternating hoofprints; rebasing, rest and sea never drag the trail',()=>{
   const seed=731, route=track([0,0],[{x:1,y:0,n:1},{x:2,y:0,n:2}]);
   const step=(ms,ox=0)=>{
     const walk=sample(route,ms);
-    return climate(ms/1000,'clear',walk,walk.x,walk.y,seed,ox,0);
+    return climate(ms/1000,'snow',walk,walk.x,walk.y,seed,ox,0,'snow');
   };
   assert.equal(terrain(0,0,seed),'plain');
   step(0);

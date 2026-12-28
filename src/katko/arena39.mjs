@@ -1,4 +1,5 @@
 // A single terrain/grid/actor buffer. Split only when FX need actor coverage.
+import {horizon60} from './backdrop60.mjs';
 import {grid41} from './arena41-grid.mjs';
 import {link41,bitmap41} from './arena41-gl.mjs';
 import {warm37} from './fx37-mesh.mjs';
@@ -271,7 +272,8 @@ export function fieldPass39(u,l,b,poses,t,grid,legal){
  u.rect(0,0,W,H,'#19212d');
  if(img){
   const shift=Math.sin(l.angle)*.12, y=l.project(0,l.upright?-6.65:-4.7)[1];
-  c.drawImage(img,img.width*(.055+shift),0,img.width*.89,img.height*(sky==='highSky'?1:.39),0,0,W,Math.max(124,y+H*.08));
+  horizon60(u,img,W,Math.max(124,y+H*.08),img.width*(.055+shift),img.width*.89,
+    img.height*(sky==='highSky'?1:.39),zone39(b)==='ember'?'#a82a0b72':sky==='highSky'?'#fda55172':null);
  }
  if(sky==='highSky')u.rect(0,0,W,H,'#fda55172');
  if(zone39(b)==='ember')u.rect(0,0,W,H,'#a82a0b72');

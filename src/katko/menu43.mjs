@@ -176,7 +176,7 @@ export function list43(s,u,{title,sub,rows,hero,card,anchor,compact,close}) {
   if(point){x=point.x>W/2?edge:W-w-edge;y=point.y>H*.57?edge:H-h-edge}
   else if(cw)x=Math.floor((W+cw+gap-w)/2);
   else if(w>W*.75||rows.length<=3||card!=null)x=Math.floor((W-w)/2);
-  c.save();c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';
+  c.save();c.imageSmoothingEnabled=true;c.imageSmoothingQuality='low';
   if(!point)rect(0,0,W,H,'#0a090952');
   if(cw)face(card,hero,x-cw-gap,(H-cw*1.40625)/2,cw);
   else if(card!=null&&H-h>170){

@@ -4,26 +4,23 @@ import {clock42,now42} from './fort42trim.mjs';
 import {heroTag47} from './city47.mjs';
 // Local to the existing right rail. Browsing a town must never change the
 // army, movement allowance or portrait before the server switches leader.
-import { walnut46, icon, bevel, rule } from './ornament36.mjs';
-import { image, light, gold, mint } from './ink35.mjs';
+import { icon, bevel, rule } from './ornament36.mjs';
+import { light, gold, mint } from './ink35.mjs';
 import { hero43 } from './force35.mjs';
 import { budget } from './travel35.mjs';
 import { townPlate40, houseArt36 } from './town35.mjs';
 
-export function chart46(w,h){
-  const split=h<500 && w>h*.4;
-  const width=split?Math.floor(w*.5):w;
-  const size=Math.min(width*.94,h*(split?.26:.27));
-  return {split,width,size,pad:Math.min(12,Math.max(5,w*.04))};
-}
+import { chart46 } from './sidebar60-layout.mjs';
+import { writingDesk, navigation60 } from './sidebar60-navigation.mjs';
+export {chart46};
 
 function district(ui,x,y,w,h,tools){
   const {s,c,hit,u,view:{seat,cities,mines}}=ui;
-  const many=cities.length>1,small=w<178,font=Math.min(16,Math.max(11,w*.055),h*.15);
-  const arrow=many?Math.min(38,w*.27):0,banner=w-arrow*(small?1:2),left=small?x:x+arrow;
+  const many=cities.length>1,small=w<178,font=Math.min(16,Math.max(11,w*.061),h*.18);
+  const arrow=many?Math.min(27,w*.27):0,banner=w-arrow*(small?1:2),left=small?x:x+arrow;
   const height=h*.62;
   if(seat){
-    const picture=banner>155?Math.min(banner*.38,height*1.48):0;
+    const picture=banner>146?Math.min(banner*.38,height*1.48):0;
     c.save();c.beginPath();c.rect(left,y,banner,height);c.clip();
     u.rect(left,y,banner,height,'#170c0bd9');
     if(picture){
@@ -35,7 +32,7 @@ function district(ui,x,y,w,h,tools){
       shade.addColorStop(.43,'#220b0eea');shade.addColorStop(1,'#130807fa');
       u.rect(left,y,banner,height,shade);
     }
-    const status=tools.cityStatus(seat),mid=left+(banner+picture)/2,span=banner-picture-6;
+    const status=tools.cityStatus(seat),mid=left+(banner+picture)/2,span=banner-picture-10;
     u.txt(seat.name,mid,y+height*.34,Math.min(font*1.42,height*.38),light,'center',span,true);
     u.txt(status || `${seat.type} T${seat.level}${small?'':'  ·  Muuri '+seat.walls+'/3'}`,
       mid,y+height*.72,font,seat.siege?'#ff8b79':gold,'center',span);
@@ -51,7 +48,7 @@ function district(ui,x,y,w,h,tools){
   // When paging through holdings keep a separate, explicit change order.
   const change=seat && seat.scout!==s.g.leader, width=change?w*.44:w;
   const n=mines.ore+mines.shards+mines.cave,b=y+height,mid=b+(h-height)/2;
-  if(width>108)icon(c,'mine',x+width*.2,mid,font*1.28);
+  if(width>108)icon(c,'mine',x+width*.225,mid,font*1.28);
   u.txt(width<64?'Tuotanto':`Tuotanto · ${n}  ›`,x+width*(width>108?.55:.5),mid,font,gold,'center',width*(width>108?.56:.92));
   hit(x,b,width,h-height,'Tuotantokohteet',()=>s.open('production'));
   if(change){
@@ -72,7 +69,7 @@ function commander(ui,x,y,w,h,font,emblem){
     u.txt('Ei retkeläistä',x+w/2,y+h/2,font,gold,'center',w);
     return;
   }
-  const single=w<143,roomy=h>=font*7.8;
+  const single=w<143&&h>72,roomy=h>=font*7.3;
   const caption=single?Math.min(h*.32,font*(h>font*14?4:1.9)):0;
   const cardW=Math.min(single?w*.91:w*.49,(h-caption-6)*512/720);
   const cardH=cardW*720/512,span=single?w:Math.max(cardW+6,w*.44);
@@ -95,6 +92,13 @@ function commander(ui,x,y,w,h,font,emblem){
     if(extra)u.txt(down?'Majatalo ›':status||'Tiedot  ›',cx,b+caption*.72,font,mint,'center',rest-6);
     return;
   }
+  if(h<font*5.7){
+    const size=Math.min(font,h*.3);
+    u.txt(leader.name+' '+tag,cx,b+h*.19,size,light,'center',rest-4,true);
+    u.txt(status||`Nopeus ${leader.stats.speed}`,cx,b+h*.5,size,gold,'center',rest-4);
+    u.txt(down?'Majatalo ›':'Tiedot ›',cx,b+h*.81,size,mint,'center',rest-4);
+    return;
+  }
   u.txt(leader.name,cx,b+h*.15,Math.min(h*.22,font*1.55),light,'center',rest-12,true);
   u.txt(tag,cx,b+h*.32,font*.93,gold,'center',rest-6);
   if(roomy){
@@ -102,15 +106,15 @@ function commander(ui,x,y,w,h,font,emblem){
     u.txt(status||'Retkeläinen',cx,b+h*.55,font,gold,'center',rest-6);
   }
   const speed=`Nopeus  ${leader.stats.speed}`,mark=roomy&&rest>font*8;
-  if(mark)emblem(c,'speed',cx-font*2.35,b+h*.71,gold);
-  u.txt(!roomy&&status?status:speed,cx+(mark?font*.64:0),b+h*(roomy?.71:.56),font,light,'center',rest-6);
+  if(mark)emblem(c,'speed',cx-font*2.91,b+h*.71,gold);
+  u.txt(!roomy&&status?status:speed,cx+(mark?font*.84:0),b+h*(roomy?.71:.56),font,light,'center',mark?font*5.5:rest-6);
   u.txt(down?'Majatalo  ›':'Tiedot  ›',cx,b+h*(roomy?.89:.82),font,mint,'center',rest-6,true);
 }
 
 function company(ui,x,y,w,h,font,troop){
   const {s,u,c,hit,view:{scout:{units,slots}}}=ui;
   const total=units.reduce((sum,v)=>sum+v.n,0);
-  const head=Math.min(h*.22,font*2.2);
+  const head=Math.min(h*.196,font*1.95);
   const title=w<143?`Retki · ${total}`:`Retkijoukko · ${total}`;
   u.txt(title,x+w/2,y+head/2,Math.min(head*.65,font*1.12),gold,'center',w*.74,true);
   for(const side of [.08,.92]){
@@ -120,7 +124,7 @@ function company(ui,x,y,w,h,font,troop){
   hit(x,y,w,head,'Sotajoukko',()=>s.open('cards'));
   y+=head;h-=head;
   // Seven stable sockets plus the always accessible recruiting seal.
-  const columns=h>w*1.45?2:4,rows=8/columns;
+  const columns=w<110||h>w*1.45?2:4,rows=8/columns;
   const dx=w/columns,dy=Math.min(h/rows,dx*1.48),gap=Math.min(3,dx*.04,dy*.05);
   const width=dx-2*gap,height=dy-2*gap;
   y+=(h-rows*dy)/2;
@@ -153,8 +157,7 @@ export function paintDay51(s,u,{x,y,w,h,font}){
   u.txt(time,x+w*(wide?.713:.5),y+h*(wide||!tall?.51:.66),size,light,'center',wide?w*.49:w-10);
 }
 function watch(ui,x,y,w,h,font,alert){
-  const {s,c,u,hit}=ui;
-  const stack=alert && w<168;
+  const {s,c,u,hit,chart:{stack}}=ui;
   const span=!alert||stack?w:Math.floor(w*.53);
   const wide=span>158;
   const night=c.createLinearGradient(0,y,0,y+h);
@@ -176,23 +179,13 @@ function watch(ui,x,y,w,h,font,alert){
 
 export function mapHud46(ui,w,h,tools){
   const {s,u,c,hit}=ui,{g}=s;
-  const {size,width,split,pad}=chart46(w,h),inner=w-2*pad;
-  const font=Math.min(18,Math.max(11,w*.051),h*.032),thin=inner<143;
-  const top=size+pad*2;
-  const cityH=split?top-pad*2:Math.min(h*.125,inner*.42+30);
-  const start=top+(split?0:cityH),moveH=Math.min(58,Math.max(h*.064,font*2.6));
-  const endH=Math.min(64,Math.max(h*.069,font*2.65)),foot=Math.min(50,Math.max(h*.05,font*2.2));
   const alert=g.pending?.length>0;
-  const end=h-foot-endH-(alert && inner<168?endH+3:0),body=end-start-moveH;
-  const hand=body*(thin?.41:split?.40:.45),move=start+hand;
-  walnut46(c,0,0,w,h);
-  // Fit the existing Pirstale filigree to the live circular chart, never
-  // stretch its face or shrink the selectable map to make room for trim.
-  const frame=image('sidebar36-frame'),scale=size/328;
-  if(frame && width>=432*scale+8 && pad>=13*scale){
-    c.drawImage(frame,0,0,432,342,(width-432*scale)/2,pad-13*scale,432*scale,342*scale);
-  }
-  if(split)district(ui,width,pad,w-width-pad,cityH,tools);
+  const v=chart46(w,h,s.foldRail52,alert);
+  ui.chart=v;
+  const {pad,inner,font,links,width,split,top,cityH,start,hand,move,moveH,end,endH,foot,tools:bottom}=v;
+  writingDesk(ui,w,h,v);
+  navigation60(ui,v);
+  if(split)district(ui,width,links+pad/2,w-width-pad,cityH,tools);
   else district(ui,pad,top,inner,cityH,tools);
   u.rect(pad,start,inner,hand,'#16070ba6');
   u.rect(pad,start,inner,1,'#ca93596e');
@@ -208,6 +201,6 @@ export function mapHud46(ui,w,h,tools){
   company(ui,pad,move+moveH,inner,end-move-moveH-4,font,tools.troop);
   watch(ui,pad,end,inner,endH,font,alert);
   const {week}=ui.view;
-  u.txt(`Viikko ${week}  ·  Päivä ${g.day}`,w/2,h-foot*.54,font,gold,'center',inner-8,true);
-  hit(pad,h-foot,inner,foot,'Päiväkirja',()=>s.open('report'));
+  u.txt(`Viikko ${week}  ·  Päivä ${g.day}`,w/2,bottom-foot*.54,font,gold,'center',inner-8,true);
+  hit(pad,bottom-foot,inner,foot,'Päiväkirja',()=>s.open('report'));
 }

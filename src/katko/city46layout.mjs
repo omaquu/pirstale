@@ -45,28 +45,39 @@ export function cityLayout46(v){
   v.shelf=rect(pad+logW,H-rail,W-pad-logW,rail);
   let x=pad,start=top,right=edge,heroH=body,pair;
   if(phone){
-    heroH=Math.max(40,Math.min(Math.round(body*.41),body-108));
+    heroH=body>=274 ? Math.min(Math.max(144,Math.round(body*.45)),body-150)
+      : Math.max(40,Math.min(Math.max(Math.round(body*.41),104),body-108));
     pair=Math.floor((W-2*pad)*.55);
-    const left=pad+pair+gap;
+    const left=pad+pair+gap+Math.round(limit(W*.11,36,52));
     v.nav=rect(left,top,edge-left,heroH/2);
     v.tools=rect(left,top+heroH/2,edge-left,heroH/2);
     start=top+heroH+gap;
   }else{
     const compact=W<1000;
-    const tools=Math.round(W*(compact?.252:.225));
+    // A compact navigation column shares the same movable table as the hand.
+    const wide=W>=1050&&body>=142;
+    if(wide)v.dock59=rect(pad,top,Math.round(limit(W*.094,119,214)),body);
+    const tools=wide?Math.round(limit(W*(W<1500?.125:.179),160,456)):Math.round(W*(compact?.216:.212));
     const bank=body/2;
     v.nav=rect(edge-tools,top,tools,bank);
     v.tools=rect(edge-tools,top+bank,tools,bank);
     right=edge-tools-gap;
     pair=Math.round(Math.max(100,Math.min(W*.31,body*1.59,right-pad-(W<500?175:238)-gap)));
-    x=pad+pair+gap;
+    if(v.dock59)pair=Math.min(pair,Math.round(W*.251));
+    else pair=Math.min(pair,Math.max(92,right-pad-gap-8*(H<=320?25:34)));
+    x=pad+pair+gap+(v.dock59?v.dock59.w+gap:0);
   }
-  fan48(v,pad,top,pair,heroH);
+  fan48(v,pad+(v.dock59?v.dock59.w+gap:0),top,pair,heroH);
   const rowH=(bottom-start-gap)/2,head=Math.round(limit(rowH*.204,15,30));
   for(const [j,row] of v.rows.entries()){
     const Y=start+j*(rowH+gap),area=rect(x,Y+head,right-x,rowH-head);
-    Object.assign(row,{area,header:rect(x,Y,area.w,head),slots:slots(area),bleed:0,
-      cardW:Math.min(area.w/7-3,area.h*.65)});
+    // On portrait phones the eighth slot docks beside the matching tools row,
+    // so the seven army slots remain tappable without horizontal scrolling.
+    const width=area.w/(phone?7:8),bank=j?v.tools:v.nav;
+    const engine=phone?rect(pad+pair+gap,bank.y,bank.x-pad-pair-gap-1,bank.h-1):rect(x+7*width,area.y,width,area.h);
+    Object.assign(row,{area,header:rect(x,Y,area.w,head),bleed:0,
+      slots:slots({...area,w:7*width}),engine59:engine,
+      cardW:Math.min(width-3,area.h*.65)});
   }
   // Leave the tab exposed when the drawer opens, even on a short phone.
   const tabH=Math.round(limit(h*.115,25,34)),tabW=Math.min(184,v.nav.w);

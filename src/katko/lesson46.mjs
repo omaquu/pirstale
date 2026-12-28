@@ -18,7 +18,7 @@ export function lesson46(g,id,p){
    'Yksi kortti avaa lajin pysyvästi. Saat uuden erän joka seitsemäs oikea vuorokausi, et vuoroja lopettamalla.'];
    train();break;
   case 'reserve':
-   p.steps[2]='Vedä pinosta väkeä myös Retki-riville. Muuta lähtöjärjestystä Kasarmissa.';
+   p.steps[2]='Vedä koko pino tai jaa se: Shift + veto. Kosketuksella valitse pino, Valitse määrä ja kohde.';
    if(cards.some((_,i)=>reserve42(g,i)>0))send('Avaa reservi','drawer43');else train();break;
   case 'rows':
    p.steps[1]='Jos molemmat ovat samalla rivillä, vedä pino tyhjälle riville. Yksi jää vartioon.';

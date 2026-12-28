@@ -742,6 +742,27 @@ test('Retkipäivä vaihtuu itsestään perustamiskellolla myös palvelimen käyn
   connect();assert.equal((await p.call('sync')).g.day,2)
 })
 
+test('Kätkö 2 · split order through the real API, replay protection, upper limit and guard equipment', async t=>{
+  const {player,setTime,connect}=setup(t,{strategy:true})
+  const p=await owners(player,2),start=await p.enlist(...p.ids)
+  const built=await turn(p,start,'build46',0,1)
+  setTime(epoch+20000)
+  const pool=await turn(p,built,'hire46',24,4),home=pool.g.home
+  for(const n of [0,-1,2.1,5,Number.MAX_SAFE_INTEGER])await assert.rejects(turn(p,pool,'transfer43',[-1,0,24,1,n],home))
+  const order={k:'transfer43',season:pool.season,rev:pool.g.rev,a:[-1,0,24,1,3],b:home,action:randomUUID()}
+  const first=await p.call('turn',order)
+  assert.equal(first.g.posts42[0].troops42[24],3)
+  assert.ok((await p.call('turn',order)).replay)
+  const split=await turn(p,first,'transfer43',[0,1,24,4,2],home)
+  assert.equal(split.g.posts42[0].troops42[24],1)
+  assert.equal(split.g.troops42[24],2)
+  const buy=await turn(p,split,'buy51',p.ids[0],'guard:'+home)
+  await turn(p,buy,'load51',p.ids[0],'guard:'+home)
+  connect();const result=await p.call('sync')
+  assert.deepEqual(result.g.strategy46.catapults,[p.ids[0]])
+  assert.equal(result.g.troops42[24],2);assert.equal(result.g.ready[24],4)
+})
+
 test('Admin starts 2.0 for classic accounts together, with no inherited stock or offline credit',async t=>{
   const {db,player,connect,setTime}=setup(t)
   const users=[await owners(player,2),await owners(player,2)]
@@ -764,7 +785,8 @@ test('Oma lippu näkyy aloituksessa ja tallentuu; tuntematon tunnus hylätään'
   const {player,connect}=setup(t,{strategy:true}),p=await owners(player,2)
   const enlist=flag51=>p.call('enlist',{action:randomUUID(),season:1,guardId:p.ids[0],scoutId:p.ids[1],flag51})
   await assert.rejects(enlist({color:-1,symbol:0}),{status:409})
-  const flag={color:1,symbol:2}, s=await enlist(flag)
+  await assert.rejects(enlist({color:1,symbol:12}),{status:409})
+  const flag={color:1,symbol:11}, s=await enlist(flag)
   assert.deepEqual(s.g.strategy46.flag51,flag)
   await assert.rejects(turn(p,s,'flag51',0,9999),{status:409})
   await turn(p,s,'flag51',2,1)

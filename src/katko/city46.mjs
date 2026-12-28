@@ -93,7 +93,7 @@ export function tile46(s,u,p){
     c.fillRect(x,y,w,h);
     txt('+',cx,cy,Math.min(w*.61,h*.63,37),hot?light:'#e6b577','center');
   }else{
-    c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';
+    c.imageSmoothingEnabled=true;c.imageSmoothingQuality='low';
     u.sprite(p.id,x,y,w,h,true);
     c.fillStyle=gradient(c,y,h,'#17081633','#13020900','#14000b00','#1d06099e');
     c.fillRect(x,y,w,h);

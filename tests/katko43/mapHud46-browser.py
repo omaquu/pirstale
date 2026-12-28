@@ -5,9 +5,12 @@ from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright
 
 entry = r"""
+import {begin53} from './src/katko/layout53.mjs';
+import {sky41} from './src/katko/cycle41.mjs';
 import {sidebarWidth} from './src/katko/sidebar36.mjs';
 import {ink} from './src/katko/ink35.mjs';
 import {hud} from './src/katko/hud35.mjs';
+import {menu} from './src/katko/menus35.mjs';
 import {townReady} from './src/katko/town35.mjs';
 import {create42,create46,enable46,dispatch42} from './src/katko/realm42.mjs';
 import {transfer} from './src/katko/rival35.mjs';
@@ -19,20 +22,26 @@ import {bindRealm} from './src/katko/realm.mjs';
 const canvas=document.querySelector('canvas'), c=canvas.getContext('2d');
 const cv=document.createElement('canvas'), g=create42(100000,14), [x,y]=coords(g.at), camera={x,y,z:1.03};
 cv.gameHUD=true;document.body.prepend(cv);canvas.style.pointerEvents='none';
-const s={g,cv,map:true,log:[],mx:-500,my:-500,open(...args){s.menu=args},swap(){s.menu=['town']},
+const s={g,cv,map:true,layout53:{saved:{},panels:[]},sun41:sky41(9),log:[],mx:-500,my:-500,stack:[],
+ open(...args){s.menu=args;s.m=args[0]==='routes52'?{tab:'routes52',page:0}:null},
+ close(){s.m=null},swap(){s.close();s.menu=['town']},
  center(){s.target=null;Object.assign(camera,{x,y})},select(id){s.target=id;draw()},ride(id){s.rideTo=id},
  send(k,a,b){dispatch42(g,{id:'hud-'+g.rev,k,a,b,rev:g.rev},g.last)}};
-function draw(){c.clearRect(0,0,canvas.width,canvas.height);hud(s,ink(canvas,s))}
+function draw(){
+ c.clearRect(0,0,canvas.width,canvas.height);
+ const u=ink(canvas,s);begin53(s,u);hud(s,u);
+ if(s.m){s.areas.length=0;menu(s,{...u,W:u.W<740?u.W:u.W-sidebarWidth(u.W,u.H,g.strategy46)})}
+}
 const pick=(x,y)=>s.areas.findLast(a=>x>=a.x&&x<a.x+a.w&&y>=a.y&&y<a.y+a.h);
 window.onpointermove=e=>{s.mx=e.clientX;s.my=e.clientY;draw()};
 window.onclick=e=>{pick(e.clientX,e.clientY)?.fn(e.clientX,e.clientY);draw()};
 const resize=()=>{
  canvas.width=canvas.logicalWidth=innerWidth;canvas.height=canvas.logicalHeight=innerHeight;
- cv.style.width=innerWidth-sidebarWidth(innerWidth,innerHeight)+'px';draw();
+ cv.style.width=(g.strategy46?innerWidth:innerWidth-sidebarWidth(innerWidth,innerHeight))+'px';draw();
 };
 townReady.then(()=>{
  for(const row of leaders)row.art42=row.name.toLowerCase();
- Object.assign(window,{s,g,leaders,draw,resize,camera,heroTag47,commander49,
+ Object.assign(window,{s,g,leaders,draw,resize,camera,heroTag47,commander49,sidebarWidth,sky41,
   activate(){enable46(g,g.last);draw()},
   capture(){transfer(g,startSites(g.seed).find(p=>p.kind==='fort'),'player');draw()},
   reset(){Object.assign(g,create46(100000,14));s.center();draw()}});
@@ -82,6 +91,34 @@ with sync_playwright() as pw:
     page.wait_for_function('!!s.cv.stats',timeout=20000)
     shot('legacy');assert 'Rauta' in titles() and 'Varasto' in titles()
     ev('activate()');shot('initial')
+    def rail(limit):
+        box=ev("s.areas.find(a=>!a.title && a.x+a.w===innerWidth && a.y===0)")
+        assert box and box['w']==ev('sidebarWidth(innerWidth,innerHeight,g.strategy46)')<=limit,box
+        assert ev("s.layout53.panels.filter(a=>['sidebar','mapNav'].includes(a.key)).map(a=>a.key)")==['sidebar']
+        for name in ('Kaupunki','Retkikartta','Pienoiskartta','Vuorokaudenaika','Päiväkirja'):
+            assert ev('([title,left])=>s.areas.filter(a=>a.title===title).length===1 && s.areas.some(a=>a.title===title && a.x>=left)',[name,box['x']]),name
+        return box
+    rail(235)
+    for name,tab in [('Päivän matkat','day47'),('Sankarit','heroes'),('Joukot','cards'),('Vahvistukset','craft'),('Valtakunta','realm'),('Asetukset','settings'),('Vuorokaudenaika','cycle41'),('Kaupunki','town')]:
+        click(name);assert ev('s.menu')==[tab],name
+    click('Piilota työkalut');shot('folded');rail(235)
+    assert 'Vahvistukset' not in titles()
+    click('Näytä työkalut');assert 'Vahvistukset' in titles()
+    shot('monitor',3500,2000);box=rail(265)
+    assert box['h']<=1300 and ev('s.cv.clientWidth===innerWidth')
+    # The nav, chart and roster are a single draggable panel. Old separate
+    # mapNav placement must neither detach the links nor intercept travel.
+    ev('s.layout53.saved={sidebar:[0.18,.78],mapNav:[.85,.3]};draw()')
+    assert ev('''()=>{
+      const p=s.layout53.panels.find(a=>a.key==='sidebar');
+      return p.x<innerWidth/2 && p.y>0 && ['Kaupunki','Retkikartta','Pienoiskartta','Sara','Asetukset'].every(t=>{
+        const a=s.areas.find(a=>a.title===t);return a && a.x>=p.x && a.y>=p.y && a.x+a.w<=p.x+p.w && a.y+a.h<=p.y+p.h});
+    }''')
+    click('Pienoiskartta');assert ev('s.target===g.at')
+    click('Retkikartta');assert ev('s.target===null')
+    click('Asetukset');assert ev('s.menu')==['settings']
+    ev('s.layout53.saved={};draw()')
+    shot('expanded')
     assert [a for a in titles() if a.startswith('Tietoa · ')]==['Tietoa · '+key for key in ('Kupari','Malmi','Voimakide','Eväs')], titles()
     for key,name in zip(('gold','ore','crystal','food'),('Kupari','Malmi','Voimakide','Eväs')):
         click('Tietoa · '+name);assert ev('s.menu')==['resources42',key]
@@ -102,7 +139,8 @@ with sync_playwright() as pw:
     page.mouse.move(510,410);page.mouse.down();page.mouse.move(634,430,steps=4);page.mouse.up()
     assert ev('camera.x')!=old_camera['x']
     page.mouse.wheel(0,-120);page.wait_for_function('camera.z>1.03')
-    click('Retkikartta');assert ev('camera.x')==old_camera['x']
+    before=ev('g.ap')
+    click('Retkikartta');assert ev('camera.x')==old_camera['x'] and ev('g.ap')==before
     page.mouse.dblclick(496,412);assert ev('s.rideTo && s.rideTo===s.target')
     click('Retkikartta')
     # The compass and pointer must agree even away from the centre.
@@ -160,11 +198,18 @@ with sync_playwright() as pw:
     assert 'Sara' not in titles() and ev('leaders[g.leader].name') in titles()
     ev("g.army=[0,1,2,3,4,5,24];g.troops42=Object.fromEntries(g.army.map(i=>[i,3]));g.ready.fill(10);g.bag.fill(11);g.posts42[1].scoutRanks46={0:2,24:3};draw()")
     for name,w,h in [('wide',2560,1080),('desktop',1280,720),('touch',390,844),('short',844,390),('low',568,320),('narrow',320,568)]:
-        shot(name,w,h)
+        shot(name,w,h);rail(265)
+        if w<900:
+            click('Kätkön toiminnot',True);assert ev('s.menu')==['routes52']
+            for _ in range(ev('s.pages')):
+                if 'Asetukset' in titles():break
+                click('Lisää ›',True)
+            click('Asetukset',True);assert ev('s.menu')==['settings']
+            click('Kaupunki',True);assert ev('s.menu')==['town']
         assert len([t for t in titles() if t.startswith('Retki · ')])==7,titles()
         assert ev("""s.areas.filter(a=>a.title).every(a=>a.w>0 && a.h>0 && a.x>=0 && a.y>=0 &&
           a.x+a.w<=innerWidth+.01 && a.y+a.h<=innerHeight+.01 &&
-          (a.x>=s.cv.clientWidth-.01 || a.x+a.w<=s.cv.clientWidth+.01))"""),name
+          (a.x>=innerWidth-sidebarWidth(innerWidth,innerHeight,g.strategy46)-.01 || a.x+a.w<=innerWidth-sidebarWidth(innerWidth,innerHeight,g.strategy46)+.01))"""),name
         assert ev("""s.areas.filter(a=>a.title).every(a=>!s.areas.some(b=>a!==b && b.title && !['Retkiloki','Varasto'].includes(b.title) &&
           a.x+a.w/2>b.x && a.x+a.w/2<b.x+b.w && a.y+a.h/2>b.y && a.y+a.h/2<b.y+b.h))"""),name
         click('Pienoiskartta',True);assert ev('s.target===g.at')
@@ -200,5 +245,5 @@ with sync_playwright() as pw:
     click('Päivänvaihto');assert ev('s.menu')==['day47']
     click('Puolusta');assert ev('s.menu')==['defend']
     assert not errors,errors
-    print('PASS:', browser.version, 'offline: map drag/zoom/double-click, minimap, stocks, 7 slots, half LP, cities, clock, siege, touch and resize')
+    print('PASS:', browser.version, 'offline: single rail, drawer, fold, move, map drag/zoom/double-click, minimap, stocks, 7 slots, half LP, cities, clocks, siege, touch and resize')
     browser.close()

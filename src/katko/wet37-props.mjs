@@ -12,6 +12,7 @@ const vertexShader=`
  varying float ember;
  uniform highp sampler2DArray paintMap;
  uniform vec2 viewport,sunOffset;
+ uniform float sway,windPhase;
  varying vec3 coord;
  varying vec2 face;
  varying vec3 detail;
@@ -30,7 +31,8 @@ const vertexShader=`
    coord=frame.xyz;
    detail=vec3(slant,sheet.z);
   #else
-   p-=vec2(frame.w,1.)*rect.w*uv.y;
+   float lean=frame.w<0.?0.:sway*sin(windPhase+frame.w);
+   p-=vec2(lean,1.)*rect.w*uv.y;
    detail=vec3((sheet.xy+coord.xy*vec2(textureSize(paintMap,0).xy))/vec2(1600.,1068.),sheet.z);
   #endif
   gl_Position=vec4((p/viewport*2.-1.)*vec2(1.,-1.),0.,1.);
@@ -100,8 +102,11 @@ const fragmentShader=`
    float spec=min(.28,D*fres/(.46+3.54*n.z))*nl;
    // Wet facets pick up the sky, with small glints flowing down the art,
    // not the screen. The coat is absent when dry.
-   float rivulet=sin(coord.x*173.+coord.z*13.+sin(coord.y*35.-tide*3.));
-   float glint=pow(max(0.,rivulet),12.)*rainfall;
+   float glint=0.;
+   if(rainfall>0.){
+    float rivulet=sin(coord.x*173.+coord.z*13.+sin(coord.y*35.-tide*3.));
+    glint=pow(max(0.,rivulet),12.)*rainfall;
+   }
    vec3 coat=mapFill*vec3(.62,.85,1.)*water*skyward*(.019+.12*glint+.12*(1.-n.z)+.058*skyward*skyward);
    vec3 diffuse=mapFill*(.79+.24*skyward)*(.59+.41*m.a)+mapKey*(.09+.72*nl);
    // Timber paintings have lit amber panes and lanterns. Recover their
@@ -128,7 +133,7 @@ export function propPass(renderer,cam,lighting,time,wet){
  close.minFilter=close.magFilter=T.LinearFilter;close.needsUpdate=true;
  const mines=close.clone();mines.source=new T.Source(fineSites);mines.needsUpdate=true;
  const uniforms={...lighting,paintMap,reliefMap,fineSite:{value:mines},fineKeep:{value:close},tide:time,rainfall:wet,
-  standingWater:air.standingWater,packSnow:air.packSnow,
+  standingWater:air.standingWater,packSnow:air.packSnow,sway:{value:0},windPhase:{value:0},
   viewport:{value:new T.Vector2()},lightView:{value:new T.Vector3()}};
  const quad=new T.PlaneGeometry(1,1);
  function pass(shadow){
@@ -138,33 +143,36 @@ export function propPass(renderer,cam,lighting,time,wet){
  }
  const shade=pass(true),props=pass(false);
  const rain=rainSheet(uniforms.viewport,time);scene.add(rain.mesh);
- let geometry,rect,frame,sheet,previous,pixelRatio;
+ let geometry,stream,rect,frame,sheet,previous,pixelRatio;
  return function drawProps(c,items,w,h,wind,t,stats,joined=false){
   if(!items.length){if(joined)c.drawImage(renderer.domElement,0,0,w,h);return}
   if(!geometry||items.length>rect.count){
    geometry?.dispose();geometry=new T.InstancedBufferGeometry();
    geometry.setIndex(quad.index);geometry.setAttribute('position',quad.attributes.position);geometry.setAttribute('uv',quad.attributes.uv);
    const n=T.MathUtils.ceilPowerOfTwo(Math.max(256,items.length));
-   const stream=()=>new T.InstancedBufferAttribute(new Float32Array(4*n),4).setUsage(T.DynamicDrawUsage);
-   geometry.setAttribute('rect',rect=stream());geometry.setAttribute('frame',frame=stream());
-   geometry.setAttribute('sheet',sheet=stream());
+   stream=new T.InstancedInterleavedBuffer(new Float32Array(12*n),12).setUsage(T.DynamicDrawUsage);
+   geometry.setAttribute('rect',rect=new T.InterleavedBufferAttribute(stream,4,0));
+   geometry.setAttribute('frame',frame=new T.InterleavedBufferAttribute(stream,4,4));
+   geometry.setAttribute('sheet',sheet=new T.InterleavedBufferAttribute(stream,4,8));
    shade.geometry=props.geometry=geometry;
   }
   rain.update(w,h,wet.value===1&&joined);
   geometry.instanceCount=items.length;
   const ratio=c.canvas.width/w,dirty=previous!==items||pixelRatio!==ratio;
   previous=items;pixelRatio=ratio;
-  for(let i=0;i<items.length;i++){
-   const q=items[i],{layer,u,v}=layers.get(q.im);
-   if(dirty){
+  // Only projection and magnification change the instance data. Wind
+  // advances on the GPU; the CPU keeps the same ordered hit-test list.
+  if(dirty){
+   for(let i=0;i<items.length;i++){
+    const q=items[i],{layer,u,v}=layers.get(q.im);
     rect.setXYZW(i,q.x,q.y,q.w,q.h);
+    frame.setXYZW(i,u,v,layer,q.tree?q.phase:-1);
     const fine=q.im.key?T.MathUtils.smoothstep(q.w*ratio/q.im.width,.91,1.4):0;
     sheet.setXYZW(i,q.im.sheetX||0,q.im.sheetY||0,q.im.fine?-fine:fine,q.im.timber?-1:q.ember?1:0);
    }
-   frame.setXYZW(i,u,v,layer,q.tree?wind*.014*Math.sin(t*1.8+q.phase):0);
+   stream.clearUpdateRanges();stream.addUpdateRange(0,items.length*12);stream.needsUpdate=true;
   }
-  if(dirty)rect.needsUpdate=sheet.needsUpdate=true;
-  frame.needsUpdate=true;
+  uniforms.sway.value=wind*.014;uniforms.windPhase.value=t*1.8;
   uniforms.viewport.value.set(w,h);
   uniforms.lightView.value.copy(lighting.mapSun.value).transformDirection(cam.matrixWorldInverse);
   renderer.autoClear=!joined;

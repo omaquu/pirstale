@@ -9,15 +9,22 @@ export function image(k) {
   if (!images.has(k) && ART[k]) {
     const m = new Image();
     const alt = ART['album'+k];
-    if (alt) m.onerror = () => {
-      m.onerror = null;
-      m.src = alt;
-    };
-    m.src = ART[k];
+    const src=ART[k];
+    const portrait=typeof src==='string' && src.includes('/usvavala/') && !src.includes('/depth/');
+    if (alt || portrait) {
+      let retries=0;
+      m.onerror=()=>{
+        if(alt&&retries===0){retries++;m.src=alt;return}
+        if(retries>=3){m.onerror=null;return}
+        const n=++retries;
+        setTimeout(()=>{if(!m.naturalWidth)m.src=src+(src.includes('?')?'&':'?')+'retry='+n},250*n*n);
+      };
+    }
+    m.src = src;
     images.set(k, m);
   }
   const i = images.get(k);
-  return i?.naturalWidth ? i : null;
+  return i?.complete && i.naturalWidth ? i : null;
 }
 // Canvas high-quality minification still point-samples fine lettering on
 // some accelerated backends. Cache 2:1 passes only for static card layers.
@@ -172,7 +179,7 @@ export function ink(canvas, s) {
     const dy = moving ? clamp(motion?.dy ?? (2 * (s.my - y)) / h - 1) : 0;
     const pixels=w*Math.abs(c.getTransform().a), scale=pixels>512 ? 2 : 1;
     // Never evict/repaint a static hand card when its matching preview tilts.
-    const id = moving ? 'preview' : key;
+    const id = moving ? 'preview' : hero ? `hero:${i}` : key;
     const stamp = [key, hero?leaders[i].instance:null, scale, dx, card.footer, card.stats.synergy].join(':');
     let it = frames.get(id);
     if (it?.stamp !== stamp) {
@@ -193,11 +200,15 @@ export function ink(canvas, s) {
     }
     c.save();
     c.imageSmoothingEnabled=true;
-    c.imageSmoothingQuality='high';
+    c.imageSmoothingQuality='low';
     // The painter cuts its transparent window at (23,116), 466 × 304.
     // One point of bleed under the rim prevents a fringe at fractional sizes.
     const k=w/512;
     if (img) c.drawImage(moving ? img : filtered(img,pixels*.914),x+22*k,y+115*k,468*k,306*k);
+    else {
+      c.fillStyle='#422635';c.fillRect(x+22*k,y+115*k,468*k,306*k);
+      txt(hero?leaders[i].name:'◆',x+w/2,y+270*k,44*k,gold,'center',w*.85,true);
+    }
     c.drawImage(moving ? it.frame : filtered(it.frame,pixels),x,y,w,h);
     c.restore();
   }

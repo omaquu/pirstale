@@ -137,6 +137,7 @@ export default function PlayerHub() {
   const uiSettings = useUiSettings()
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [layoutEditMode, setLayoutEditMode] = useState(false)
+  const [katkoUtilities, setKatkoUtilities] = useState(false)
   const [v2RoomChatOpen, setV2RoomChatOpen] = useState(false)
   const extension = isTwitchExtension()
   const useV2Ui = !extension
@@ -864,6 +865,7 @@ export default function PlayerHub() {
           className="player-hub"
           data-ui="v2"
           data-v2-tab={tab}
+          data-katko-tools={tab === 'hideout' && katkoUtilities ? 'open' : undefined}
           data-layout-edit={layoutEditMode ? '1' : undefined}
         >
           {v2DepthBackdrop ? (
@@ -910,6 +912,12 @@ export default function PlayerHub() {
           )}
 
           <header ref={navRef} className="v2-top-chrome">
+            {tab === 'hideout' && !layoutEditMode && (
+              <button type="button" className="katko-tools61" aria-label="Lisävalikko"
+                aria-expanded={katkoUtilities} onClick={() => setKatkoUtilities(open => !open)}>
+                {katkoUtilities ? '×' : '☰'}
+              </button>
+            )}
             {tab === 'hideout' && <canvas className="katko43-sky" aria-hidden="true" />}
             <div className="v2-top-left-col">
               {tab === 'hideout' ? (
@@ -1009,6 +1017,7 @@ export default function PlayerHub() {
                   onClick={() => {
                     const next = !layoutEditMode
                     if (next && uiSettings.layoutLocked) updateUiSettings({ layoutLocked: false })
+                    if (next) setKatkoUtilities(false)
                     setLayoutEditMode(next)
                   }}
                 >

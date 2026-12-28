@@ -9,14 +9,17 @@ import { icon, resource } from './ornament36.mjs';
 import { houseArt36, townPlate40 } from './town35.mjs';
 import { compass } from './sidebar36-map.mjs';
 import { rail44 } from './sidebar36-data.mjs';
-import { mapHud46, chart46, paintDay51 } from './mapHud46.mjs';
+import { mapHud46, paintDay51 } from './mapHud46.mjs';
+import { expeditionWidth } from './sidebar60-layout.mjs';
+import { paintSky60, skyHint60 } from './sidebar60-navigation.mjs';
 
 // The hosted HUD also boots on a resumed battle, before the first map draw.
 if(globalThis.document?.querySelector?.('meta[name=katko43]'))registerCommanderFx43();
 
 // Layout units match the supplied 432 × 1152 metalwork. All hit rectangles use CSS pixels.
 const fullRail = (W,H) => H>=640 && W>=1.25*H;
-export function sidebarWidth(W,H) {
+export function sidebarWidth(W,H,strategy=false) {
+  if(strategy)return expeditionWidth(W,H);
   const width=fullRail(W,H) ? H*432/1152 : Math.min(.28*W,.52*H);
   return Math.max(1,Math.floor(width));
 }
@@ -63,6 +66,7 @@ function pointer(s,u,layer,left,scale) {
   }
   if(!hot || s.attack38 || s.m || s.model)return;
   const {x,y,w,h,card}=hot;
+  if(hot.title==='Vuorokaudenaika')skyHint60(s,u);
   u.c.save();
   u.c.translate(left,0);u.c.scale(scale,scale);
   box(u.c,x+1,y+1,w-2,h-2,'#ffecaa0c','#ffe59d',1.8,5);
@@ -74,12 +78,12 @@ function pointer(s,u,layer,left,scale) {
 }
 function preview({c,s,u,preview},left) {
   if (!preview) return;
-  const shift=offset53(s,'sidebar').dx;
+  const {dx:shift,dy}=offset53(s,'sidebar');
   const right=-shift>left+shift, space=right?-shift:left+shift;
   const {id,hero}=s.hover37, gap=Math.min(14,space*.04,u.H*.03);
   const w=Math.floor(Math.min(512,(u.H-gap*2)*512/720,space-gap*2));
   if (w<1) return;
-  const h=w*720/512, x=right?u.W+gap:left-gap-w, y=Math.max(gap,Math.min(preview.y-h/2,u.H-gap-h));
+  const h=w*720/512, x=right?u.W+gap:left-gap-w, y=Math.max(gap,Math.min(preview.y+dy-h/2,u.H-gap-h))-dy;
   c.save();
   c.shadowBlur=22*Math.abs(c.getTransform().a); c.shadowColor='#080514ed';
   box(c,x,y,w,h,'#120d19',null,0,w*.052);
@@ -378,7 +382,7 @@ function compact(ui,w,H,top,mapWidth,rows) {
 function stamp(s,w,H,a,d){
   const {g}=s;
   const parts=[w,H,a,d,g.seed,g.home,g.day,g.people,g.level.castle,g.walls,g.leader,g.ready,
-    s.railCity44,s.pages44,g.strategy46?.started];
+    s.railCity44,s.pages44,g.strategy46?.started,s.foldRail52];
   for(const p of g.posts42){
     parts.push(p.id,g.owners[p.id],g.strongholds43?.[p.id],p.ward43,p.work43?.end);
     if(g.strategy46 && p.scout===g.leader){
@@ -404,8 +408,8 @@ function stamp(s,w,H,a,d){
 // One native-resolution print per HUD. Keep chart, pointer and parallax live;
 // do not cache a half-loaded print, or bind old handlers to the next snapshot.
 const prints=new WeakMap();
-function printRail(s,u,w,scale,top,mapWidth,full) {
-  const {g}=s,{a,d}=u.c.getTransform(),H=u.H;
+function printRail(s,u,w,scale,top,mapWidth,full,H) {
+  const {g}=s,{a,d}=u.c.getTransform();
   const prev=prints.get(s);
   if(prev && (prev.seed!==g.seed||prev.leader!==g.leader))s.railCity44=null;
   const key=stamp(s,w,H,a,d);
@@ -418,7 +422,7 @@ function printRail(s,u,w,scale,top,mapWidth,full) {
   if(g.strategy46){
     c.setTransform(px/w,0,0,py/H,0,0);
     mapHud46(ui,w,H,{cityStatus,visit,stepCity,troop,emblem});
-    keys.push('fort42walnut','table42');
+    keys.push('fort42walnut');
   }else{
     const rows=ranks(ui);
     c.setTransform(px/432,0,0,py/H,0,0);
@@ -439,29 +443,32 @@ function printRail(s,u,w,scale,top,mapWidth,full) {
     keys.push(leader?leader.art42??leader.id:card.id);
   }
   const loaded=keys.every(k=>!ART[k]||image(k));
-  const layer={key,g,seed:g.seed,leader:g.leader,canvas,hits:ui.hits,meter:ui.meter,watch:ui.watch,loaded};
+  const layer={key,g,seed:g.seed,leader:g.leader,canvas,hits:ui.hits,meter:ui.meter,watch:ui.watch,sky:ui.sky,chart:ui.chart,loaded};
   prints.set(s,layer);
   return layer;
 }
 export function sidebar(s,u) {
-  const {W,H,c}=u, w=sidebarWidth(W,H), left=W-w, full=fullRail(W,H);
+  const {W,c}=u, H=s.g.strategy46?Math.min(u.H,1300):u.H;
+  const w=sidebarWidth(W,u.H,s.g.strategy46), left=W-w, full=fullRail(W,H);
   const scale=full&&!s.g.strategy46?w/432:1, mapWidth=!full && w>H*.415?Math.floor(w*.5):w;
   const mapScale=full?scale*.84:Math.min(mapWidth/432,H/1640);
   s.sideOpen=false;s.hover37=null;
-  panel53(s,u,'sidebar','Retkikunta',{x:left,y:0,w,h:H},()=>{
+  panel53(s,u,'sidebar','Retkikunta',{x:left,y:0,w,h:H},(dx,dy)=>{
     u.hit(left,0,w,H,'',()=>{});
-    const layer=printRail(s,u,w,scale,342*mapScale,mapWidth,full);
+    const layer=printRail(s,u,w,scale,342*mapScale,mapWidth,full,H);
     c.save();c.beginPath();c.rect(left,0,w,H);c.clip();
     c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';
     c.drawImage(layer.canvas,left,0,w,H);
     if(s.g.strategy46){
-      const {size,width,pad}=chart46(w,H);
-      compass(s,u,left+width/2,size/2+pad,size/328,width);
+      const {size,width,pad,links}=layer.chart;
+      s.nav38={x:left+dx,y:dy,w,h:links};
+      compass(s,u,left+width/2,links+size/2+pad,size/328,width);
     }else compass(s,u,left+mapWidth/2,177*mapScale,mapScale,mapWidth);
     if(layer.meter || layer.watch){
       c.translate(left,0);c.scale(scale,scale);
       if(layer.meter)drawMeter(s,u,layer.meter);
       if(layer.watch)paintDay51(s,u,layer.watch);
+      if(layer.sky)paintSky60(s,u,layer.sky);
     }
     c.restore();
     pointer(s,u,layer,left,scale);

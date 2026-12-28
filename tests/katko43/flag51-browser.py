@@ -23,7 +23,7 @@ def local(route):
 def banners(page):
     ratios = page.evaluate('''async()=>{
       const {drawBanner39}=await import('./banner39.mjs');
-      const sheet=document.querySelector('canvas');sheet.width=1080;sheet.height=930;
+      const sheet=document.querySelector('canvas');sheet.width=2160;sheet.height=930;
       const out=sheet.getContext('2d');
       function render(size,flag,t=1,owner='player',wind=1){
         const node=document.createElement('canvas');node.width=node.height=size+16;
@@ -32,7 +32,7 @@ def banners(page):
       const counts=[];
       for(const size of [77,151]){
         const designs=new Set();
-        for(let color=0;color<6;color++)for(let symbol=0;symbol<6;symbol++){
+        for(let color=0;color<6;color++)for(let symbol=0;symbol<12;symbol++){
           const flag={color,symbol},img=render(size,flag);
           designs.add(img.toDataURL());
           out.drawImage(img,symbol*180+(size<100?95:0),color*155+(size<100?70:0));
@@ -48,7 +48,7 @@ def banners(page):
     }''')
     print('Distinct flags (cached, direct)', ratios)
     if shots:page.screenshot(path=shots/'flag51-sheet.png')
-    assert ratios==[36,36]
+    assert ratios==[72,72]
 
 def enlist(page):
     page.evaluate('''async()=>{
@@ -91,7 +91,13 @@ def enlist(page):
             assert 0<=a['x']<=w-a['w']+.01 and 0<=a['y']<=h-a['h']+.01,a
             for b in areas[:i]:
                 assert any(a[d]+a[k]<=b[d]+.01 or b[d]+b[k]<=a[d]+.01 for d,k in [('x','w'),('y','h')]),(a,b)
-        click('Hero · Rauta');click('Väri · Safiiri');click('Tunnus · Kuunsirppi');click('Hero · Sara')
+        click('Lisää tunnuksia');click('Tunnus · Lohikäärme');assert page.evaluate('s.enrolling.flag51.symbol')==11
+        click('Lisää tunnuksia');click('Hero · Rauta');click('Väri · Safiiri');click('Tunnus · Kuunsirppi')
+        # The higher-tier cards now precede Sara, even across a page boundary.
+        for _ in range(8):
+            if page.evaluate('s.areas.some(a=>a.title.startsWith("Hero · Sara"))'):break
+            click('›')
+        click('Hero · Sara')
         assert page.evaluate('s.enrolling.flag51')=={'color':2,'symbol':2}
         if shots:page.screenshot(path=shots/f'flag51-{w}.png')
         if w in [390,1440]:
@@ -143,7 +149,7 @@ def town(page):
 
 with sync_playwright() as pw:
     browser=pw.chromium.launch(channel='chrome',headless=True)
-    page=browser.new_page(viewport={'width':1080,'height':930},has_touch=True)
+    page=browser.new_page(viewport={'width':2160,'height':930},has_touch=True)
     errors=[]
     page.on('pageerror',lambda e: errors.append(str(e)))
     page.route('**/*',local)

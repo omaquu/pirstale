@@ -15,17 +15,19 @@ varying vec4 soilMix;
 uniform float tide,rainfall,packSnow,standingWater;
 uniform vec3 mapSun,mapKey,mapFill;
 uniform vec2 mapCenter,riderPoint;
-uniform float stride36,hasPrints;
+uniform float stride36,hasPrints,hasPools;
+uniform vec4 hoofBounds;
 uniform sampler2D trackField,poolField,sight,s0,s1,s2,s3,n0,n1,n2,n3,hoofMask;
 float random31(vec2 p){vec3 a=fract(vec3(p.xyx)*.1031);a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);}
 float fb(vec2 p){vec2 q=floor(p),u=fract(p);u=u*u*(3.-2.*u);
  return mix(mix(random31(q),random31(q+vec2(1,0)),u.x),mix(random31(q+vec2(0,1)),random31(q+1.),u.x),u.y);}
-float hoof(vec2 p){return texture2D(hoofMask,p).r;}
+float hoof(vec2 p){return textureLod(hoofMask,p,0.).r;}
 `;
 const color=`
  vec2 g=groundUV;
  vec3 eye31=vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2]);
- float salt=fb(g*12.)*.65+.35*fb(g*31.);
+ float grit=fb(g*12.);
+ float salt=grit*.65+.35*fb(g*31.);
  float h=soilMix.x+.024*(salt-.5),sea=1.-smoothstep(-.009,.008,h);
  float sand=max(soilMix.y,1.-smoothstep(.043,.115,h));
  float snow=max(soilMix.w,smoothstep(.03,.93,packSnow+.38*(fb(g*2.)-.5)+.28*(salt-.5)))*(1.-sea);
@@ -34,7 +36,7 @@ const color=`
  vec2 uv0=g*vec2(.75,-.75)+vec2(.08,-.13)*(fb(g*1.95)-.5);
  // Lookup at cell centers only; the procedural lip supplies the shore.
  vec2 patch36=floor(localXZ+.5);
- float basin=texture2D(poolField,(patch36+32.5)/64.).r;
+ float basin=hasPools>0.?textureLod(poolField,(patch36+32.5)/64.,0.).r:0.;
  vec2 lip=localXZ-patch36;
  float puddle=0.,bank=0.;
  if(basin>0.){
@@ -47,17 +49,21 @@ const color=`
   puddle=(1.-smoothstep(level-.025,level+.012,wetEdge))*bound;
  }
  float wet31=max(sea,puddle);
- // Absolute hoof centres in a resident field, independent of the soil UV warp.
- vec2 printUV=(localXZ-mapCenter)/16.+.5;
- float cover=(1.-wet31)*(1.-smoothstep(.46,.5,max(abs(printUV.x-.5),abs(printUV.y-.5))));
+ // Reject the whole hoof path on hard soil, then bound the first fetch
+ // to actual contacts. The base terrain's parallax remains independent.
  float carve=0.,track=0.;vec2 edge=vec2(0.);
- if(hasPrints>0.&&cover>0.){
-  carve=hoof(printUV)*cover;
-  if(carve>0.){
-   vec2 cut=printUV-eye31.xz*carve*.00114/max(.35,eye31.y);
-   track=hoof(cut)*cover;
-   vec2 d=1./vec2(textureSize(hoofMask,0));
-   edge=vec2(hoof(cut+vec2(d.x,0))-hoof(cut-vec2(d.x,0)),hoof(cut+vec2(0,d.y))-hoof(cut-vec2(0,d.y)))*cover;
+ if(hasPrints>0.&&weights.y+weights.w>.25&&wet31<1.){
+  vec2 rel=localXZ-mapCenter;
+  if(all(greaterThanEqual(rel,hoofBounds.xy))&&all(lessThanEqual(rel,hoofBounds.zw))){
+   vec2 printUV=rel/16.+.5;
+   float cover=(1.-wet31)*smoothstep(.25,.75,weights.y+weights.w)*(1.-smoothstep(7.36,8.,max(abs(rel.x),abs(rel.y))));
+   carve=hoof(printUV)*cover;
+   if(carve>0.){
+    vec2 cut=printUV-eye31.xz*carve*.00114/max(.35,eye31.y);
+    track=hoof(cut)*cover;
+    vec2 d=1./vec2(textureSize(hoofMask,0));
+    edge=vec2(hoof(cut+vec2(d.x,0))-hoof(cut-vec2(d.x,0)),hoof(cut+vec2(0,d.y))-hoof(cut-vec2(0,d.y)))*cover;
+   }
   }
  }
  uv0+=eye31.xz*(.018*(texture2D(s0,uv0).g-.5)-.027*track);
@@ -79,8 +85,10 @@ const color=`
  float grain31=clamp(soil.r*1.68,.46,1.67)*mix(.58,1.,soil.b);
  soilColor*=mix(grain31,1.,.36*grassMix)*(.64+.67*field);
  // Golden and violet flower heads concentrated in sheltered patches of grass.
- float bloom=smoothstep(.72,.79,field)*smoothstep(.72,.94,fb(g*57.))*grassMix;
- soilColor=mix(soilColor,mix(vec3(.48,.29,.62),vec3(.88,.77,.36),step(.58,grove)),bloom);
+ if(field>.72&&grassMix>0.){
+  float bloom=smoothstep(.72,.79,field)*smoothstep(.72,.94,fb(g*57.))*grassMix;
+  soilColor=mix(soilColor,mix(vec3(.48,.29,.62),vec3(.88,.77,.36),step(.58,grove)),bloom);
+ }
  // Break up a continuous, terrain-conforming footpath with turf, grit and fieldstone.
  float wear=texture2D(trackField,localXZ/64.+.5).r;
  if(wear>.04){
@@ -89,7 +97,7 @@ const color=`
   float trampled=smoothstep(.31,.64,cut36)*(1.-sea)*(1.-snow*.74);
   vec3 clay=mix(vec3(.216,.119,.054),vec3(.503,.344,.186),field);
   clay*=.47+.62*salt+.37*fleck+.16*soil.r;
-  vec2 cob=g*vec2(12.,15.)+vec2(.41,.37)*fb(g*12.);
+  vec2 cob=g*vec2(12.,15.)+vec2(.41,.37)*grit;
   vec2 cell36=floor(cob);
   float kind=random31(cell36+71.);
   vec2 d36=fract(cob)-.5+.32*(vec2(random31(cell36),random31(cell36+7.))-.5);
@@ -104,10 +112,7 @@ const color=`
   bump+=d36*stone*trampled;
  }
  soilColor*=1.-bank*.38;
- // Press through the path material too; a warm exposed lip on broken turf.
- float tread=.56*track+.44*carve;
- soilColor=mix(soilColor,soilColor*vec3(1.34,.83,.62),tread*grassMix*(1.-wear));
- soilColor*=1.-.81*tread;
+ soilColor*=1.-.81*(.56*track+.44*carve);
  float film=max(rainfall*.82,standingWater)*(1.-snow)*(.69+.31*field);
  soilColor*=1.-.42*film;
  vec3 deep=mix(vec3(.045,.31,.29),vec3(.009,.051,.124),smoothstep(.0,.32,-h));
@@ -157,7 +162,9 @@ const finish=`
 `;
 export function ground(origin,sight,time,wet,light){
  const m=new T.MeshStandardMaterial({vertexColors:true,roughness:.89,transparent:true});
- const fields=fieldMaps();m.userData.paintFields=fields.refresh;
+ const fields=fieldMaps();
+ const pools=fields.uniforms.hasPools={value:0};
+ m.userData.paintFields=(...args)=>pools.value=fields.refresh(...args);
  m.userData.prints=fields.uniforms.hasPrints={value:0};
  m.userData.step=fields.uniforms.stride36={value:-1};
  m.customProgramCacheKey=()=>'coast37';

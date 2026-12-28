@@ -162,14 +162,21 @@ export function questBook44(s,u,chapters,i,p,now,visit) {
   hit(x,y,w,h,'',()=>{});
   c.save(); walnut(u,x,y,w,h,'#210c10a6'); bevel(c,x,y,w,h,true);
   const btn=(x,y,w,label,fn,active=false,size=14)=>command(s,u,x,y,w,bh,label,fn,{active,size});
-  const tab=Math.min(155,(width-bh-10)/2);
+  const guide=g.strategy46 && next<n;
+  const tab=Math.min(155,guide?(width-bh-15)/3:(width-bh-10)/2);
   btn(left,top,tab,'Tehtävät',()=>switchTo(null),true);
   btn(left+tab+5,top,tab,'Resurssit',()=>{
     if (['resources42','goods40'].includes(s.stack?.at(-1)?.tab)) s.back();
     else s.open('resources42','ore');
   });
+  if (guide) {
+    const hide=!s.hintsOff59, title=hide?'Piilota opastus':'Näytä opastus';
+    command(s,u,left+2*(tab+5),top,tab,bh,title,()=>{s.hintsOff59=hide;s.focus=-1},
+      {label:tab<125?(hide?'Opastus ✓':'Opastus –'):title,active:hide,size:14});
+  }
   btn(left+width-bh,top,bh,'×',s.close,false,22);
-  if (width>460) txt(`Rajakello   ·   ${next}/${n} lunastettu`,left+width-bh-17,top+bh/2,16,gold,'right',width-2*tab-bh-32,true);
+  const roomForCount=width-(guide?3*tab+5:2*tab)-bh-32;
+  if (roomForCount>80) txt(`Rajakello   ·   ${next}/${n} lunastettu`,left+width-bh-17,top+bh/2,16,gold,'right',roomForCount,true);
   if (pager) chapters.forEach((entry,j)=>{
     const span=width/n, l=left+j*span, over=s.mx>=l&&s.mx<l+span&&s.my>=bar&&s.my<bar+39;
     if (i===j||over) rect(l+2,bar,span-4,38,i===j?'#8a3928':'#ffe6a228');
@@ -203,6 +210,7 @@ export function questBook44(s,u,chapters,i,p,now,visit) {
   btn(left+width-bh,foot,bh,'›',i+1<n?()=>switchTo(i+1):null,false,24);
   const x0=left+bh+5, span=width-2*bh-10;
   const main=(label,fn)=>btn(x0,foot,span,label,fn,true,compact?14:17);
+  const primary=s.areas.length;
   if (past || locked) {
     if (next<n) main('Nykyinen tehtävä',()=>switchTo(null));
     else main('Valmis',s.close);
@@ -212,5 +220,8 @@ export function questBook44(s,u,chapters,i,p,now,visit) {
     const half=(span-5)/2;
     [p,p.alternative].forEach(({cta,page,target},j)=>btn(x0+j*(half+5),foot,half,cta,()=>visit(s,page,target),!j,compact?12:16));
   } else main(p.cta,()=>visit(s,p.page,p.target));
+  // Tag the primary action itself, including a claim or a prerequisite link.
+  // The layout pass carries the tag along with its transformed hit rectangle.
+  if (guide && i===next && s.areas[primary]) s.areas[primary].quest59=q.id;
   c.restore();
 }

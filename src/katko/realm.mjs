@@ -1,3 +1,4 @@
+import {mapQuality60} from './mapQuality60.mjs';
 import { combatMarks } from './perf38-marks.mjs';
 import { trail } from './travel35.mjs';
 import { coords } from './land.mjs';
@@ -157,6 +158,8 @@ export function bindRealm(cv, getState, view, focus, getWalk, select, ride, bloc
     recent = targetAt(e);
     if (recent) select(recent);
   };
+  const quality=mapQuality60();
+  let drawnAt=-Infinity,previousFrame=0,previousX,previousY,previousZ,previousState,previousTarget,activeUntil=0;
   function frame(now) {
     if (active !== stop || !cv.isConnected) return stop();
     frameId = requestAnimationFrame(frame);
@@ -164,10 +167,19 @@ export function bindRealm(cv, getState, view, focus, getWalk, select, ride, bloc
     w = cv.clientWidth;
     h = cv.clientHeight;
     if (!w || !h) return;
+    const walk=getWalk(),g=walk?.sight||getState(),id=focus();
+    const delta=now-previousFrame;previousFrame=now;
+    const moving=!!(drag||walk||view.x!==previousX||view.y!==previousY||view.z!==previousZ);
+    if(moving||previousState!==g||previousTarget!==id)activeUntil=now+180;
+    // While stationary, update weather at 30 Hz; never throttle travel, pan,
+    // zoom or a new selection. The separate HUD continues to receive input.
+    if(g.strategy46 && now>activeUntil && now-drawnAt<32 && !opts.wire)return;
+    drawnAt=now;previousX=view.x;previousY=view.y;previousZ=view.z;previousState=g;previousTarget=id;
     render ??= landscape();
     clouds ??= fog();
     pattern ??= c.createPattern(clouds, 'repeat');
-    const dpr = Math.max(1, Math.min(devicePixelRatio || 1, Math.sqrt(12e6 / (w * h))));
+    const dpr = g.strategy46 ? quality(w,h,devicePixelRatio,delta,moving) :
+      Math.max(1, Math.min(devicePixelRatio || 1, Math.sqrt(12e6 / (w * h))));
     const W = Math.round(w * dpr),
       H = Math.round(h * dpr);
     if (cv.width !== W || cv.height !== H) {
@@ -178,10 +190,7 @@ export function bindRealm(cv, getState, view, focus, getWalk, select, ride, bloc
     }
     c.setTransform(W / w, 0, 0, H / h, 0, 0);
     c.imageSmoothingEnabled = true;
-    const walk = getWalk(),
-      g = walk?.sight || getState(),
-      [rx, ry] = walk || coords(g.at),
-      id = focus();
+    const [rx, ry] = walk || coords(g.at);
     const zone = biome(Math.round(rx), Math.round(ry), g.seed),
       rain = (opts.liveWeather =
         g.devWeather ??

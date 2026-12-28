@@ -7,6 +7,8 @@ export function flagPicker51(s,u,start,base,max){
   const {W,H,c,hit,txt}=u,m=s.enrolling,flag=m.flag51;
   const dock=W>=460&&H<390,wide=W>=560&&!dock;
   const available=base-start;
+  const per=6, pages=Math.ceil(symbols51.length/per);
+  const page=m.symbolPage61??Math.floor(flag.symbol/per);
   let h;
   if(dock)h=Math.min(190,available);
   else if(wide)h=Math.min(144,Math.max(98,H*.17));
@@ -35,19 +37,30 @@ export function flagPicker51(s,u,start,base,max){
     const x=wide?mid+side*(group+staff+10)/2-group/2:mid-group/2;
     const y=wide?cy-cell/2+11:base-(side<0?2:1)*cell;
     if(wide)txt(title+' · '+list[flag[key]],x+group/2,y-17,16,gold,'center',group,true);
-    list.forEach((name,i)=>{
-      const a=x+i*cell,b=a+cell/2,v=y+cell/2,on=flag[key]===i;
-      const hot=s.mx>=a&&s.mx<a+cell&&s.my>=y&&s.my<y+cell;
-      c.save();c.beginPath();c.arc(b,v,cell*.396,0,Math.PI*2);
+    const start=key==='symbol'?page*per:0;
+    const pitch=key==='symbol'?group/(per+1):cell;
+    if(key==='symbol'){
+      const left=x+pitch*per;
+      u.plate(left+1,y+1,pitch-2,cell-2,1);
+      txt(`${page+1}/${pages} ›`,left+pitch/2,y+cell/2,Math.min(15,cell*.4),cream,'center',pitch-4,true);
+      hit(left,y,pitch,cell,'Lisää tunnuksia',()=>{
+        if(!s.busy&&s.enrolling===m)m.symbolPage61=(page+1)%pages;
+      });
+    }
+    list.slice(start,start+per).forEach((name,col)=>{
+      const i=start+col,a=x+col*pitch,b=a+pitch/2,v=y+cell/2,on=flag[key]===i;
+      const size=Math.min(cell,pitch);
+      const hot=s.mx>=a&&s.mx<a+pitch&&s.my>=y&&s.my<y+cell;
+      c.save();c.beginPath();c.arc(b,v,size*.396,0,Math.PI*2);
       c.strokeStyle=on?'#fff5b4':hot?cream:'#b58b59';c.lineWidth=on?3:1.2;
       if(on){c.shadowColor='#ffbd60';c.shadowBlur=8}c.stroke();c.restore();
-      seal(c,b,v,cell*.75,key==='color'?i:5,key==='symbol'?i:null);
+      seal(c,b,v,size*.75,key==='color'?i:5,key==='symbol'?i:null);
       if(on){
-        c.save();c.translate(b+cell*.28,v+cell*.28);
+        c.save();c.translate(b+size*.28,v+size*.28);
         c.beginPath();c.arc(0,0,cell*.15,0,Math.PI*2);c.fillStyle='#ffe198';c.fill();
         c.beginPath();c.moveTo(-3,0);c.lineTo(-1,2.5);c.lineTo(3,-2.5);c.strokeStyle='#321921';c.lineWidth=2;c.stroke();c.restore();
       }
-      hit(a,y,cell,cell,title+' · '+name,()=>{
+      hit(a,y,pitch,cell,title+' · '+name,()=>{
         if(!s.busy&&s.enrolling===m)m.flag51={...m.flag51,[key]:i};
       });
     });
@@ -93,6 +106,9 @@ export function flagMenu51(s,row){
   };
   row('Vaihda väri',`${colors51[color]} · ${color+1}/${colors51.length}`,change('color',colors51.length),false,roundel(color));
   row('Vaihda tunnus',`${symbols51[symbol]} · ${symbol+1}/${symbols51.length}`,change('symbol',symbols51.length),false,roundel(5,symbol));
+  row('Edellinen tunnus',symbols51[(symbol+symbols51.length-1)%symbols51.length],()=>{
+    if(!s.busy&&s.m===m)m.flag51={color,symbol:(symbol+symbols51.length-1)%symbols51.length};
+  });
   const label=colors51[color]+' · '+symbols51[symbol];
   row('Vahvista lippu',label,()=>{
     if(!s.busy&&s.m===m)s.send('flag51',color,symbol,()=>{if(s.m===m)s.close()});

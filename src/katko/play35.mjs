@@ -1,3 +1,9 @@
+import {setBackdrop60} from './backdrop60.mjs';
+import {cue59,feedback59,unlock59} from './sound59.mjs';
+import {guide59} from './questGuide59.mjs';
+import {amount59} from './amount59.mjs';
+import {dock59,feed59} from './cityDock59.mjs';
+import {preview59} from './hand41.mjs';
 import {begin53,dialog53} from './layout53.mjs';
 import {bindLayout53,overlay53} from './layoutInput53.mjs';
 import {deck53,drop53} from './layoutDeck53.mjs';
@@ -216,8 +222,10 @@ async function send(k, a, b, after) {
     const old = s.g,
       route = k === 'travel' || k === 'assault' ? trail(old, old.at, a) : null,
       requested = s.target,
-      { g, elapsed, reply, market,reset42,trade42,packOffer,patrolEndsAt,vault43,selectionOwner43,season,surrender44,strategyMode51 } = await transact({ k, a, b, rev: old?.rev, ...(k==='enlist43'?{flag51:s.enrolling?.flag51}:{}) });
+      { g, elapsed, reply, market,reset42,trade42,packOffer,patrolEndsAt,vault43,selectionOwner43,season,surrender44,strategyMode51,unavailable59 } = await transact({ k, a, b, rev: old?.rev, ...(k==='enlist43'?{flag51:s.enrolling?.flag51}:{}) });
+    s.unavailable59=unavailable59??[];
     if(!g){
+      s.amount59=s.engine59=null;
       prepareEnlist43(s,selectionOwner43,season,vault43,patrolEndsAt,false);
       s.enrolling.classic51=!strategyMode51;
       s.map=false;s.auto=false;s.model=null;s.attack38=null;s.target=null;s.walk=null;
@@ -241,7 +249,7 @@ async function send(k, a, b, after) {
     s.canSurrender44=account43 ? surrender44===true : !demo;
     s.seats42=g.realm42?seats42(g):null;
     if(reset42){s.close();s.model=null;s.attack38=null;s.target=null;s.auto=false;s.map=false;s.log=[];
-      s.pan=0;s.sideOpen=false;s.cityLog40=false;s.drag40=null;s.exchange40=null;s.walk=null;
+      s.engine59=null;s.pan=0;s.sideOpen=false;s.cityLog40=undefined;s.amount59=null;s.drag40=null;s.exchange40=null;s.walk=null;
       s.center();
       if(k==='resetWorld44')s.open('guide40');
     }
@@ -256,12 +264,13 @@ async function send(k, a, b, after) {
     }
     const completions = [];
     if (old && !g.battle && !reset42) {
-      if(g.supply42?.missing&&!old.supply42?.missing)completions.push('Linnaväeltä puuttuu eväitä · Tuotanto → Huolto');
-      if(g.terms42?.unpaid&&!old.terms42?.unpaid)completions.push('Verot maksamatta · kaivokset hidastuvat');
+      const notices = [];
+      if(g.supply42?.missing&&!old.supply42?.missing)notices.push('Linnaväeltä puuttuu eväitä · Tuotanto → Huolto');
+      if(g.terms42?.unpaid&&!old.terms42?.unpaid)notices.push('Verot maksamatta · kaivokset hidastuvat');
       for (const j of old.construction)
         if (!g.construction.some((a) => a.k === j.k))
           completions.push('Valmistui · ' + (j.k === 'walls' ? 'Muuri' : plans[j.k][0]) + ' T' + j.to);
-      s.log.unshift(...completions);
+      s.log.unshift(...notices, ...completions);
     }
     s.log.length = Math.min(25, s.log.length);
     s.market = market || [];
@@ -300,6 +309,7 @@ async function send(k, a, b, after) {
       s.log.length=Math.min(25,s.log.length);s.until=0;s.msg='';
     } else if (typeof reply === 'string' && reply) tell(reply);
 
+    feedback59(old,g,k,completions.length > 0);
     if (reply?.picks) s.open('picks', reply.picks);
     if (after&&!reset42) after();
     if(!old&&!demo&&!g.battle&&!g.lost&&g.realm42&&!s.map&&(!g.rev||k==='enlist43'))s.open('guide40');
@@ -319,6 +329,7 @@ async function send(k, a, b, after) {
     mount();
     s.error = null;
   } catch (e) {
+    if(k!=='sync' && s.g?.strategy46)cue59('error');
     tell(e.message);
     s.error = e.message;
     s.auto = false;
@@ -386,7 +397,7 @@ let down,
   last = 0;
 bindLayout53(s,game,()=>{
   down=null;s.mx=s.my=-500;s.focus=-1;
-  s.raisedHit41=s.overCard41=s.drag40=s.exchange40=null;
+  s.raisedHit41=s.overCard41=s.drag40=s.exchange40=s.amount59=null;
   dirty=true;
 });
 addEventListener('resize', resize);
@@ -406,6 +417,7 @@ addEventListener(
     }
     s.mx = e.clientX;
     s.my = e.clientY;
+    if(!s.map && !s.m && s.deck43 && (s.hover37 || s.my>=s.deck43.previewBottom))dirty=true;
     if (
       down?.area?.drag40 &&
       down.pointer === e.pointerId &&
@@ -452,7 +464,9 @@ addEventListener(
       // Cancelling pointerdown also cancels the browser's iframe focus change.
       if (document.activeElement !== canvas) canvas.focus({ preventScroll: true });
       block(e);
-      down = { x, y, area, pan: s.pan, pointer: e.pointerId };
+      unlock59();
+      s.shift59=!!e.shiftKey;
+      down = { x, y, area, pan: s.pan, pointer: e.pointerId, at:performance.now(), touch:e.pointerType==='touch' };
       if (area?.drag40) {
         // Freeze the print at the exact moment of contact, even mid-lift.
         down.area={...area,drag40:{...area.drag40}};
@@ -495,6 +509,7 @@ addEventListener(
     block(e);
     ignoreUntil = performance.now() + 280;
     const { area, x, y } = down;
+    s.shift59=!!(s.shift59 || e.shiftKey || (area?.drag40 && down.touch && performance.now()-down.at>=480));
     down = null;
     if (s.drag40) {
       try {
@@ -516,6 +531,7 @@ addEventListener(
       Math.hypot(x - e.clientX, y - e.clientY) < 16 &&
       pick(e.clientX, e.clientY)?.title === area.title
     ) {
+      if (s.g?.strategy46 && area.title && !area.title.startsWith('Peliäänet'))cue59('tap');
       area.fn(e.clientX, e.clientY);
       dirty = true;
       draw(performance.now());
@@ -553,7 +569,13 @@ addEventListener(
 addEventListener('keydown', (e) => {
   if (s.layout53?.editing || !s.g || s.g.lost || e.ctrlKey || e.altKey || e.metaKey) return;
   const k = e.key.toLowerCase();
+  s.shift59=e.shiftKey;
+  if(k==='enter')unlock59();
   dirty = true;
+  if(s.amount59){
+    if(k==='escape'){s.amount59=null;s.focus=-1;down=null;block(e);return}
+    if(!['tab','enter','arrowleft','arrowright'].includes(k))return;
+  }
   if (s.drag40) {
     if (k === 'escape') {
       s.drag40 = null;
@@ -605,7 +627,7 @@ addEventListener('keydown', (e) => {
   if (slider && ['arrowleft', 'arrowright'].includes(k)) {
     block(e);
     const { key, step, min, max } = slider,
-      o = cv.options;
+      o = slider.target ?? cv.options;
     o[key] = Math.max(min, Math.min(max, o[key] + (k === 'arrowleft' ? -step : step)));
     dirty = true;
     return;
@@ -620,7 +642,7 @@ addEventListener('keydown', (e) => {
     if (!e.repeat) s.areas[s.focus].fn();
     return;
   }
-  if (s.m || s.g.battle || s.model || s.busy || s.sideOpen) return;
+  if (s.amount59 || s.m || s.g.battle || s.model || s.busy || s.sideOpen) return;
   if (s.map) {
     const v = {
       w: [0, -1],
@@ -651,12 +673,15 @@ function draw(now) {
   dirty = false;
   last = now;
   sizeHud();
+  s.preview59=null;
   s.hover37 = null;
   const u = ink(canvas, s),
     { W, H, rect, txt, plate, c } = u;
   const t = now / 1000;
   s.tip = '';
   s.menuHint = '';
+  const scene=s.g?.battle?'field':s.map?'chart':s.g?'town':'enroll';
+  if(s.backdrop60!==scene){setBackdrop60(scene);s.backdrop60=scene;s.nextSky45=0}
   begin53(s,u);
   c.clearRect(0, 0, W, H);
   if (!s.g) {
@@ -689,7 +714,11 @@ function draw(now) {
         return;
       }
     } else {
-      if (!s.map) town(s, u, t, formationHeight40(W, H, !!s.fold40, !!s.g.strategy46), walkers40);
+      // When the tray floats, project the village all the way to the bottom.
+      // Paint, paths and plot picking must use exactly the same viewport.
+      if(s.g.strategy46 && s.reserveOpen43)s.fold40=false;
+      const floating=s.g.strategy46 && (s.layout53?.saved.deck || s.layout53?.drag?.box.key==='deck');
+      if (!s.map) town(s, u, t, floating?0:formationHeight40(W, H, !!s.fold40, !!s.g.strategy46), walkers40);
       else if (!cv.isConnected) mount();
       hud(s, u);
       if (!s.map) {
@@ -701,12 +730,17 @@ function draw(now) {
           u.hit(0,0,W,H,'Sulje reservi',()=>{s.reserveOpen43=false;s.focus=-1});
         }
         deck53(s, u);
+        if(s.g.strategy46 && !s.m){
+          dock59(s,u);
+          if(!s.reserveOpen43 && !s.drag40){feed59(s,u);preview59(s,u)}
+          else if(s.reserveOpen43 && !s.drag40)preview59(s,u);
+        }
         s.mx = mx;
         s.my = my;
       }
       if (s.g.pending?.length && !s.m && !s.sideOpen && !s.dev && !s.reserveOpen43)
         u.button(
-          (W - (s.map ? sidebarWidth(W, H) : 0)) / 2 - 100,
+          (W - (s.map ? sidebarWidth(W, H, s.g.strategy46) : 0)) / 2 - 100,
           W < 740 ? 160 : 120,
           200,
           39,
@@ -717,7 +751,7 @@ function draw(now) {
     }
     if (s.m) {
       s.areas.length = 0;
-      const aw = W - (s.map && !b && !(s.g.strategy46&&W<740) ? sidebarWidth(W, H) : 0);
+      const aw = W - (s.map && !b && !(s.g.strategy46&&W<740) ? sidebarWidth(W, H, s.g.strategy46) : 0);
       c.save();
       c.beginPath();
       c.rect(0, 0, s.g.strategy46?W:aw, H);
@@ -728,6 +762,8 @@ function draw(now) {
   }
   attackButton(s, u);
   if(s.layout53?.editing)return overlay53(s,u);
+  if(s.amount59)amount59(s,u);
+  else if((!s.hover37 || s.exchange40 || s.reserveOpen43) && !s.engine59 && !s.error)guide59(s,u);
   const f = s.areas[s.focus];
   if (f) {
     c.lineWidth = 2;
@@ -758,7 +794,7 @@ function frame(now) {
     const rollover=account43 && s.synced38!=null && now-s.synced38>=30000;
     const pending=s.enrolling;
     const refreshHeroes=account43 && pending && (pending.short || (pending.patrolEndsAt && Date.now() >= pending.patrolEndsAt));
-    if ((!pending||refreshHeroes) && (!b||rollover) && !down && now >= nextSync) send('sync');
+    if ((!pending||refreshHeroes) && (!b||rollover) && !down && !s.amount59 && now >= nextSync) send('sync');
     else if (b && !b.result && !s.m && !s.model && now >= nextAuto && (s.auto || (!b.command && active(b)?.side)))
       send('auto');
   }
@@ -781,7 +817,7 @@ function frame(now) {
         : 240
       : (b && !b.result && !s.m && !s.reduce) || s.drag40 || (!s.map && s.lifting41)
         ? 0
-        : 32;
+        : s.m && !b && !s.map && !s.model ? 64 : 32;
   if (dirty || now - last >= interval) draw(now);
   requestAnimationFrame(frame);
 }
@@ -814,7 +850,7 @@ if (location.hash === '#qa')
     target: s.target,
     route: s.target ? waypoint(s.g, s.target) : null,
     freight: trafficStats(),
-    railWidth: sidebarWidth(innerWidth, innerHeight),
+    railWidth: sidebarWidth(innerWidth, innerHeight, s.g?.strategy46),
     sideOpen: !!s.sideOpen,
     menu: s.m,
     model: s.model?.id,

@@ -1,4 +1,5 @@
 import {fallen51} from './revival51-state.mjs';
+import {turnOrder38} from './combat.mjs';
 import {deploySiege39} from './siege39.mjs';
 import {hero43,campaignCards} from './force35.mjs';
 import {atGate} from './roster42.mjs';
@@ -9,18 +10,22 @@ export const price49=Object.freeze({gold:120,ore:24});
 export const commander49=(g,i=g.leader)=>g.heroIds42?g.heroIds42[i]:`local:${i}`;
 const count51=(g,id)=>Math.min(2,g.strategy46?.catapults?.filter(v=>v===id).length??0);
 export const equipped49=(g,i=g.leader)=>!!g.strategy46?.catapults?.includes(commander49(g,i));
-export function enginePlan49(g){
-  const id=commander49(g), post=g.posts42?.find(t=>t.scout===g.leader);
-  const loaded=count51(g,id);
+// Keep the scout's original scalar castle argument. A marked guard seat
+// prevents an old click from equipping a Hero who has since changed roles.
+export function enginePlan49(g,i=g.leader){
+  const post=g.posts42?.find(t=>t.scout===g.leader);
+  const guard=i!==g.leader, id=commander49(g,i), castle=post?.id;
+  const seat=guard?`guard:${castle}`:castle;
+  const loaded=id?count51(g,id):0;
   const reserve=g.strategy46?.reserve51??0;
-  const lock=!g.strategy46||g.lost||!id||!hero43(g,g.leader)||!post||g.owners[post.id]!=='player'?'Valitse retkisankari':
-    fallen51(g,g.leader)?'Värvää sankari Majatalossa':
-    g.battle||g.pending.some(t=>t.at===post.id||t.hero===g.leader)?'Hoida puolustus ensin':
-    !atGate(g,g,post.id)?'Palaa oman linnan portille':'';
+  const lock=!g.strategy46||g.lost||!id||!hero43(g,i)||!post||g.owners[castle]!=='player'||(guard&&post.guard!==i)?'Valitse oman linnan sankari':
+    fallen51(g,i)||fallen51(g,g.leader)?'Värvää sankari Majatalossa':
+    g.battle||g.pending.some(t=>t.at===castle||t.hero===i)?'Hoida puolustus ensin':
+    !guard&&!atGate(g,g,castle)?'Palaa oman linnan portille':'';
   const buy=lock||(!can(g,price49)?'Tarvikkeita puuttuu':'');
   const load=lock||(loaded>=2?'Molemmat paikat täynnä':!reserve?'Reservissä ei ole katapultteja':'');
   const unload=lock||(!loaded?'Ei katapultteja mukana':'');
-  return {id,castle:post?.id,loaded,reserve,buy,load,unload,owned:loaded>0,reason:loaded?'Katapultti mukana':buy};
+  return {id,castle,seat,loaded,reserve,buy,load,unload,owned:loaded>0,reason:loaded?'Katapultti mukana':buy};
 }
 export function hire49(g,id,castle){
   const plan=enginePlan49(g);
@@ -31,8 +36,10 @@ export function hire49(g,id,castle){
   return 'Katapultti mukana · Murtokohta avautuu piirityksen alussa.';
 }
 export function orderEngine51(g,k,a,b){
-  const plan=enginePlan49(g), stock=g.strategy46;
-  check(a===plan.id&&b===plan.castle,'Retkisankari tai linna vaihtui. Tarkista varustus.');
+  const guard=typeof b==='string'&&b.startsWith('guard:');
+  const i=guard?g.posts42?.find(t=>t.scout===g.leader)?.guard:g.leader;
+  const plan=enginePlan49(g,i), stock=g.strategy46;
+  check(a===plan.id&&b===plan.seat,'Sankari tai linna vaihtui. Tarkista varustus.');
   if(k==='buy51'){
     check(!plan.buy,plan.buy);
     pay(g,price49);
@@ -52,11 +59,30 @@ export function orderEngine51(g,k,a,b){
   return `Katapultti purettu reserviin · Mukana ${plan.loaded-1}/2`;
 }
 
+// Guard fire is a single opening volley, not an extra unit or a breach.
+// Keep deployment counts and array order intact for initiative and casualties.
+export const guardShot59=12;
 export function equipSiege51(g,b){
-  const id=commander49(g,b.leader);
-  const n=g.strategy46&&b.siege?.defender===1&&b.siege.walls&&id?count51(g,id):0;
-  deploySiege39(b,!!g.strategy46,n);
-  if(n)b.siege.engines51={id,initial:n,left:n,checked:b.round};
+  const id=commander49(g,b.leader), siege=b.siege;
+  const guard=siege?.defender===0 && g.posts42?.some(p=>p.id===b.id && p.guard===b.leader);
+  const attack=siege?.defender===1 && siege.walls;
+  const n=g.strategy46&&id&&(guard||attack)?count51(g,id):0;
+  deploySiege39(b,!!g.strategy46,attack?n:0);
+  if(!n)return;
+  const engines=siege.engines51={id,initial:n,left:n,checked:b.round};
+  if(!guard)return;
+  const target=b.units.reduce((best,u)=>u.side===1 && u.hp>0 && (!best||u.hp>best.hp)?u:best,null);
+  if(!target)return;
+  const absorb=Math.min(target.shield,n*guardShot59);
+  const damage=Math.min(target.hp,n*guardShot59-absorb);
+  target.shield-=absorb;
+  target.hp-=damage;
+  engines.volley59={cell:target.cell,damage,absorb};
+  b.log.unshift(`Katapulttien avausisku · ${campaignCards[target.type].name} −${damage} HP`+(absorb?` · kilpi −${absorb}`:''));
+  if(!target.hp){
+    if(!b.units.some(u=>u.side===1&&u.hp>0))b.result='Voitto';
+    else if(b.units[b.turn]===target)b.turn=turnOrder38({...b,command:false},1)[0];
+  }
 }
 
 export function gunner51(b){

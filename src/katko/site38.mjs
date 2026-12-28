@@ -1,6 +1,6 @@
 // Temporary scenery only. Draw in the same depth slot as the house, not in
 // the HUD, terrain cache or alpha mask. All lengths are in courtyard units.
-import {art} from './relief.mjs';
+import {art,surface} from './relief.mjs';
 
 import {elevation} from './town35layout.mjs';
 
@@ -115,6 +115,23 @@ function hoist(c,x,y,t){
  c.restore();
 }
 
+// Cache only fixed joinery. The crane and mason anchors remain in scene space.
+const frames61=new Map();
+function fixed61(c,key,left,right,top,paint){
+ const x=Math.floor(Math.min(-56,left-24)),y=Math.floor(top);
+ const w=Math.ceil(Math.max(66,right+30))-x,h=14-y;
+ let tile=frames61.get(key);
+ if(!tile){
+  tile=surface(w*2,h*2);
+  const ctx=tile.getContext('2d');
+  ctx.setTransform(2,0,0,2,-2*x,-2*y);
+  paint(ctx);
+  if(frames61.size>=16)frames61.delete(frames61.keys().next().value);
+ }else frames61.delete(key);
+ frames61.set(key,tile);
+ c.drawImage(tile,x,y,w,h);
+}
+
 export function worksite(c,box,site,frame,sx,sy,offset,p,t,workers){
  function mason(ctx,x,y,clock,scale){
   const tr=ctx.getTransform();
@@ -128,21 +145,26 @@ export function worksite(c,box,site,frame,sx,sy,offset,p,t,workers){
  const gate=castle?26:12,main=right>-left,tiers=Math.max(2,Math.round(h*height/26));
  const rise=castle?27:23,lo=main?gate:left,hi=main?right:-gate;
  const clock=t+box.plot*.73;
- if(!site.level){
-  const a=left-2,b=right+2;
-  beam(c,a,-Math.abs(a)*.14,0,1,4);beam(c,0,1,b,-Math.abs(b)*.14,4);
-  for(const x of [a,b])beam(c,x,-Math.abs(x)*.14,x*.8,-Math.abs(x)*.14-10,3);
- }
- stage(c,lo,hi,tiers,rise,true);
- stage(c,main?left:gate,main?-gate:right,Math.max(1,tiers-1),rise,false);
+ const key=[left,right,castle].join(':');
+ fixed61(c,`${key}:${tiers}:${!!site.level}`,left,right,-tiers*rise-Math.max(-left,right)*.15-22,c=>{
+   if(!site.level){
+    const a=left-2,b=right+2;
+    beam(c,a,-Math.abs(a)*.14,0,1,4);beam(c,0,1,b,-Math.abs(b)*.14,4);
+    for(const x of [a,b])beam(c,x,-Math.abs(x)*.14,x*.8,-Math.abs(x)*.14-10,3);
+   }
+   stage(c,lo,hi,tiers,rise,true);
+   stage(c,main?left:gate,main?-gate:right,Math.max(1,tiers-1),rise,false);
+ });
  const x=lo+(hi-lo)*.36,y=1-Math.abs(x)*.145-tiers*rise;
  hoist(c,x,y,clock);
  mason(c,hi-9,1-Math.abs(hi-9)*.145-tiers*rise,clock,castle?.19:.17);
  if(castle)mason(c,(main?left:gate)+16,-(tiers-1)*rise-Math.abs((main?left:gate)+16)*.145,clock+1.3,.19);
- const wood=main?lo:hi-26;
- for(let i=0;i<3;i++)beam(c,wood+i,2-i*3.1,wood+25+i,-1-i*3.1,3.1);
- pile(c,Math.min(-24,left*.65),1,false);
- if(castle)pile(c,36,1,false);
- pile(c,Math.max(24,right*.7),1,true);
+ fixed61(c,key,left,right,-25,c=>{
+   const wood=main?lo:hi-26;
+   for(let i=0;i<3;i++)beam(c,wood+i,2-i*3.1,wood+25+i,-1-i*3.1,3.1);
+   pile(c,Math.min(-24,left*.65),1,false);
+   if(castle)pile(c,36,1,false);
+   pile(c,Math.max(24,right*.7),1,true);
+ });
  c.restore();
 }

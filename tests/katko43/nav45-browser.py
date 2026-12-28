@@ -103,7 +103,10 @@ with sync_playwright() as pw:
         if area:assert iframe.bounding_box()==area,'Game area shifted during drag'
         page.mouse.up()
         if area:assert iframe.bounding_box()==area,'Game area shifted after drag'
-    def change():page.get_by_role('button',name='Muokkaa asettelua').click(timeout=2500)
+    extra=page.get_by_role('button',name='Lisävalikko')
+    def change():
+        if extra.is_visible() and extra.get_attribute('aria-expanded')=='false':extra.tap()
+        page.get_by_role('button',name='Muokkaa asettelua').click(timeout=2500)
     def done():page.locator('.v2-layout-edit-bar .v2-btn-gold').click(timeout=2500)
     logo=page.locator('.v2-brand-logo')
     frame_start=iframe.bounding_box()
@@ -148,16 +151,18 @@ with sync_playwright() as pw:
     def bounds():
         return page.evaluate("""() => {
           const box=e=>e.getBoundingClientRect(), shown=b=>b.width && b.height;
-          const blocks=Array.from(document.querySelectorAll('.v2-brand-logo,.v2-top-chrome .v2-draggable'),box);
+          const visible=e=>shown(box(e))&&getComputedStyle(e).visibility!=='hidden';
+          const blocks=Array.from(document.querySelectorAll('.v2-brand-logo,.v2-top-chrome .v2-draggable,.katko-tools61')).filter(visible).map(box);
           const overlap=(a,b)=>a.x<b.right-.5&&a.right>b.x+.5&&a.y<b.bottom-.5&&a.bottom>b.y+.5;
           const bad=blocks.filter((a,i)=>!shown(a)||a.x<0||a.right>innerWidth+.5||a.y<46||a.bottom>innerHeight+.5||blocks.slice(i+1).some(b=>overlap(a,b)));
-          const buttons=Array.from(document.querySelectorAll('.v2-top-chrome button'));
+          const buttons=Array.from(document.querySelectorAll('.v2-top-chrome button')).filter(visible);
           const misses=buttons.filter(b=>{
-            const a=box(b), clip=box(b.closest('.v2-nav-dock,.v2-top-right-row'));
+            const a=box(b), clip=box(b.closest('.v2-nav-dock,.v2-top-right-row')||b);
             const x=a.x+a.width/2,y=a.y+a.height/2;
             return (x>=clip.x&&x<=clip.right&&y>=clip.y&&y<=clip.bottom&&!b.contains(document.elementFromPoint(x,y)))||buttons.some(o=>o!==b&&o.closest('.v2-draggable')===b.closest('.v2-draggable')&&overlap(a,box(o)));
           }).map(b=>b.ariaLabel||b.textContent);
-          const settings=document.querySelector('[aria-label="Asetukset"]');
+          const gear=document.querySelector('[aria-label="Asetukset"]');
+          const settings=visible(gear)?gear:document.querySelector('.katko-tools61');
           const r=box(settings);
           return {bad,misses,blocks,gear:settings.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),frame:box(document.querySelector('.katko43-frame'))};
         }""")
@@ -171,7 +176,12 @@ with sync_playwright() as pw:
         else:
             assert all(a['x']>=0 and a['right']<=w+.5 and a['y']>=46 and a['bottom']<=h+.5 for a in z['blocks']),(w,h,z)
         assert abs(z['frame']['bottom']-h)<=1 and z['frame']['width']==w,(w,h,z)
-        assert z['frame']['y']==frame_start['y'],(w,h,z)
+        small=w<=960 or h<=520
+        assert extra.is_visible()==small
+        assert z['frame']['y']==(94 if small else frame_start['y']),(w,h,z)
+        if small and not custom:
+            assert not right.is_visible();extra.tap();assert right.is_visible() and bounds()['gear']
+            extra.tap();assert not right.is_visible() and iframe.bounding_box()['y']==94
         if not custom:assert all(a['bottom']<=z['frame']['y']+1 for a in z['blocks']),(w,h,z)
         assert f.evaluate('s.logos')==0
         if not custom:
@@ -187,7 +197,7 @@ with sync_playwright() as pw:
     def map_roundtrip():
         canvas_click('Retkikartta');assert f.evaluate('s.map'),bounds()
         assert f.evaluate('s.logos')==0,('Duplicate map logo',page.viewport_size)
-        assert page.locator('.v2-brand-logo img:visible').count()==1
+        assert page.locator('.v2-brand-logo img:visible').count()==int(not extra.is_visible())
         canvas_click('Kaupunki');assert not f.evaluate('s.map'),bounds()
     # Overlap deliberately; neither overlay may push the other away.
     left_before=left.bounding_box();right_before=right.bounding_box()
@@ -249,15 +259,16 @@ with sync_playwright() as pw:
     chatbox.get_by_title('Piilota chat').tap(timeout=2000)
     assert not chatbox.count() and values()['panelOffsets']['chat']
     f=custom({});size(390,844)
+    extra.tap()
     # Native touch pointer capture and default scrolling must survive the iframe.
     for target in [page.locator('.v2-nav-btn').last,page.locator('.v2-nav-btn').first,page.locator('.v2-util-btn').first,page.locator('.v2-util-gear').last]:
         target.scroll_into_view_if_needed(timeout=1500)
         assert target.evaluate("e=>{const b=e.getBoundingClientRect();return e.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2))}"),target.inner_text()
     page.get_by_role('button',name='Muokkaa asettelua').tap(timeout=2500)
     touch=page.context.new_cdp_session(page)
-    for kind,points in [('touchStart',[dict(x=200,y=65)]),('touchMove',[dict(x=200,y=195)]),('touchEnd',[])]:
+    for kind,points in [('touchStart',[dict(x=200,y=65)]),('touchMove',[dict(x=200,y=245)]),('touchEnd',[])]:
         touch.send('Input.dispatchTouchEvent',dict(type=kind,touchPoints=points))
-    done();assert abs(values()['panelOffsets']['topLeft']['y']-130)<2,values()
+    done();assert abs(values()['panelOffsets']['topLeft']['y']-180)<2,values()
     map_roundtrip()
     f=custom({});size(1920,1080)
     toggle.click(timeout=2000);stable()

@@ -1,5 +1,4 @@
 import {panel53,dialog53} from './layout53.mjs';
-import {routeRail52} from './routeRail52.mjs';
 import {phase47} from './daily47.mjs';
 import {trainingHud44} from './trainingHud44.mjs';
 import { twilight41 } from './lighting41.mjs';
@@ -48,7 +47,7 @@ export function town(s, u, t, tray, walkers) {
   }
   // Keep the layer and its hit geometry together. Hover and card drag can
   // update every display frame without re-rendering the entire background.
-  const saved=s.townFrame44, period=m || s.reserveOpen43 ? 0.125 : 0.031;
+  const saved=s.townFrame44, period=s.drag40 || s.amount59 ? 1 : m || s.reserveOpen43 ? 0.25 : W<960 && g.construction?.length ? 0.055 : 0.031;
   const reuse=saved && saved.g===g && saved.width===width && saved.h===h && saved.pan===s.pan &&
     saved.reduce===s.reduce && saved.tab===m?.tab && !s.dev && t>=saved.at && t-saved.at<period;
   let boxes;
@@ -202,7 +201,7 @@ function commandBar(s, u, W, edge) {
 export function hud(s, u) {
   const { H, plate, button, txt } = u,
     { map, g, send } = s,
-    side = map ? sidebarWidth(u.W, H) : 0,
+    side = map ? sidebarWidth(u.W, H, g.strategy46) : 0,
     W = u.W - side;
   s.timers38 = [];
   s.log38 = s.nav38 = s.attack38 = null;
@@ -228,9 +227,8 @@ export function hud(s, u) {
   if (!map) {
     const city = { ...u, H: s.city40.top + s.city40.h };
     if (!s.m) {
-      if(g.strategy46)routeRail52(s,u,W,top);else navigation(s, u, W, top);
-      signpost40(s, u, top);
-      if (s.cityLog40) {
+      if(!g.strategy46){navigation(s, u, W, top);signpost40(s, u, top)}
+      if (!g.strategy46 && s.cityLog40) {
         const was = s.fold38,
           expanded = s.expand38;
         s.fold38 = false;
@@ -239,7 +237,7 @@ export function hud(s, u) {
         s.cityLog40 = !s.fold38;
         s.fold38 = was;
         s.expand38 = expanded;
-      } else if (s.fold40 || H < 360) {
+      } else if (!g.strategy46 && (s.fold40 || H < 360)) {
         if(W>780)button(W/2-48,top+3,96,32,'Retkiloki',()=>{s.cityLog40=true});
       }
     }
@@ -329,7 +327,6 @@ export function hud(s, u) {
       });
     }
   }
-  if(g.strategy46 && !s.m && !s.dev && !s.walk && !s.attack38 && !(s.target&&s.target!==g.at&&H<590))routeRail52(s,u,W,top);
   sidebar(s, u);
 }
 // Compute path prices only on selection or a new committed snapshot, never per HUD tick.

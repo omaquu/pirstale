@@ -209,7 +209,8 @@ export function houseArt36(ctx,race,key,level,x,y,w,h){
  const [width,height]=elevation(key,stage),s=Math.min(w/width,h/height)*(key==='castle'?townScale45[stage-1]:1);
  ctx.save();
  drawPlate(ctx,race,key,stage,frame,x+(w-width*s)/2,y+h-height*s,width*s,height*s);
- ctx.restore();
+  ctx.restore();
+  return true;
 }
 // Second socket on a lower guard tower. The central staff stays on the
 // original survey; this shorter standard remains visible below the treasury.

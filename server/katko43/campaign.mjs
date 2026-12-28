@@ -18,22 +18,31 @@ function check(ok,message) {
 }
 
 // Hero ID = physical card, not the name of the illustration or the local skill kit.
-export function available42(profile,table,owner,pending) {
-  const reserved = new Set([...pending,profile.pendingUpgrade?.targetId,...(profile.hideout.patrol?.heroIds ?? [])]);
+export function available42(profile,table,owner,pending,unavailable=[]) {
+  // Explain reservations to the owner without ever inserting an unavailable
+  // instance into the authoritative command roster or publishing another player.
+  const reserved = new Map(pending.map(id=>[id,'Kaksintaistelu']));
+  reserved.set(profile.pendingUpgrade?.targetId,'Korttipaja · päivitys');
+  for(const id of profile.hideout.patrol?.heroIds ?? []) reserved.set(id,'Partio käynnissä');
   const slots = table?.round?.phase==='REWARD' ? [] : table?.round?.slots ?? [];
-  for (const row of [...slots,...(table?.waitlist ?? [])]) {
-    if (row.profile===owner) reserved.add(row.draft?.hero?.id);
+  for (const [entries,reason] of [[slots,'Bossiraidissa'],[table?.waitlist ?? [],'Raidijonossa']]) {
+    for (const row of entries) if (row.profile===owner) reserved.set(row.draft?.hero?.id,reason);
   }
   for (const member of table?.dungeon?.members ?? []) {
-    if (member.profileId===owner) reserved.add(member.heroId);
+    if (member.profileId===owner) reserved.set(member.heroId,'Luolastossa');
   }
+  function explain(hero,reason) {
+    if(hero && fixedHero(hero.name)) unavailable.push({name:hero.name,tier:hero.tier,reason});
+  }
+  for(const row of profile.binder?.heroes ?? []) explain(row.hero,'Keräilykansiossa');
   const rows = new Map();
   for (const {hero,draft:raw,condition} of profile.heroes) {
-    const print = fixedHero(hero.name);
-    if (!print || typeof hero.id!=='string' || !hero.id || reserved.has(hero.id) || condition.fallen || condition.repairingRounds>0 ||
-        condition.spent>=maxUsesForTier(hero.tier)) continue;
+    if (!fixedHero(hero.name) || typeof hero.id!=='string' || !hero.id) continue;
     const draft = readDraft(raw,hero);
-    if (!draft) continue;
+    const reason=reserved.get(hero.id) || (condition.repairingRounds>0?'Korjattavana':
+      condition.fallen || condition.spent>=maxUsesForTier(hero.tier)?'Korjaa Taistelussa':
+      !draft?'Tarkista varusteet':'');
+    if(reason){explain(hero,reason);continue}
     const kit = commanderKit43(hero.name);
     check(kit && !rows.has(hero.id),'Tarkista hahmokortin tunniste.');
     const gear = weapons.find(w => w.id===draft.weapon)?.label ?? 'Aseeton';
@@ -86,7 +95,7 @@ function command(op,a,ids) {
   }
   if (a.k==='open42') check(['Beast','Soldier'].includes(a.a),'Tarkista pakka.');
   const scalar = v => v==null || Number.isSafeInteger(v) || (typeof v==='string' && v.length<=128);
-  if(a.k==='transfer43')check(typeof a.b==='string' && scalar(a.b) && Array.isArray(a.a) && a.a.length===4 && a.a.every(Number.isSafeInteger),'Virheellinen joukkosiirto.');
+  if(a.k==='transfer43')check(typeof a.b==='string' && scalar(a.b) && Array.isArray(a.a) && (a.a.length===4 || (a.a.length===5 && a.a[4]>0)) && a.a.every(Number.isSafeInteger),'Virheellinen joukkosiirto.');
   else check(scalar(a.b) && (scalar(a.a) || (a.k==='formation40' && Array.isArray(a.a) && a.a.length<=7 && a.a.every(Number.isSafeInteger))),'Virheellinen komento.');
   return {k:a.k,a:a.a,b:a.b,rev:a.rev};
 }
@@ -119,7 +128,8 @@ export function campaign42(db,owner,now,epoch,op,args,strategy=false) {
   if (op==='enlist') check(starting,'Linna on jo perustettu. Vaihda sankaria linnassa.');
   const raw = JSON.parse(db.prepare('SELECT data FROM profiles WHERE id=?').get(owner)?.data ?? '{}');
   const table = JSON.parse(db.prepare("SELECT data FROM table_state WHERE id='main'").get()?.data ?? 'null');
-  const heroes = available42(normalizeProfile(raw),table,owner,pendingDuels(db,owner,now));
+  const unavailable59=[];
+  const heroes = available42(normalizeProfile(raw),table,owner,pendingDuels(db,owner,now),unavailable59);
   const bag = inventory42(db,owner);
   const previous = row && JSON.parse(row.game);
   if (previous) {
@@ -128,7 +138,7 @@ export function campaign42(db,owner,now,epoch,op,args,strategy=false) {
   }
   if (starting && op==='sync') {
     const needHeroes = Math.max(0,2-heroes.size);
-    return {version:'43',g:null,season,ends,bag,needHeroes,leaders:[...heroes.values()],seats:[],strategyMode51:!!strategy,
+    return {version:'43',g:null,season,ends,bag,needHeroes,leaders:[...heroes.values()],unavailable59,seats:[],strategyMode51:!!strategy,
       ...(needHeroes ? {shop:'shop',reply:'Tarvitset kaksi vapaata sankaria. Hanki Hero-kortteja kaupasta.'} : {})};
   }
   check(heroes.size>=2,'Tarvitset kaksi vapaata sankaria.');
@@ -196,5 +206,5 @@ export function campaign42(db,owner,now,epoch,op,args,strategy=false) {
   if (spare) lock.run(owner,spare,Number.MAX_SAFE_INTEGER);
   db.prepare(`INSERT INTO katko42_seasons VALUES(?,?,1,?)
     ON CONFLICT(owner,season) DO UPDATE SET game=excluded.game`).run(owner,season,JSON.stringify({...g,raidLocks46:undefined}));
-  return structuredClone({...out,version:'43',surrender44:true,season,ends,seats,leaders:roster,needHeroes:0});
+  return structuredClone({...out,version:'43',surrender44:true,season,ends,seats,leaders:roster,unavailable59,needHeroes:0});
 }

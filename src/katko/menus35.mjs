@@ -16,6 +16,7 @@ import {fort42} from './fort42.mjs';
 import {resources42} from './guide42.mjs';
 import {packShelf42,heroes42,duty42} from './court42.mjs';
 import {terms,pool42} from './economy42.mjs';
+import {soundOn59,toggle59} from './sound59.mjs';
 import {directions52,lightInfo52} from './wayfinder52.mjs';
 import {boostMenu52} from './boost52.mjs';
 import {changeClock41} from './cycle41.mjs';
@@ -644,6 +645,10 @@ export function menu(s, u) {
       title = 'Näkymä';
       sub = 'Kätkön omat asetukset';
       row(g.strategy46?'Maailman kello':'Vuorokaudenaika',s.sun41.name+' · '+s.sun41.time,go('cycle41'));
+      if(g.strategy46){
+        row('Peliäänet',soundOn59()?'Päällä':'Pois',toggle59);
+        row('Tehtäväopastus',s.hintsOff59?'Pois':'Päällä',()=>{s.hintsOff59=!s.hintsOff59});
+      }
       row('Vähennä liikettä', s.reduce ? 'Kyllä' : 'Ei', () => (s.reduce = !s.reduce));
       if (s.map) {
         const o = s.cv.options;

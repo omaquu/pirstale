@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {create42,enable46} from '../../src/katko/realm42.mjs';
 import {transfer} from '../../src/katko/rival35.mjs';
 import {startSites} from '../../src/katko/land.mjs';
+import {chart46,expeditionWidth} from '../../src/katko/sidebar60-layout.mjs';
 import {rail44} from '../../src/katko/sidebar36-data.mjs';
 
 const campaign=()=>{
@@ -55,4 +56,20 @@ test('Retkikartta näyttää aktiivisen seitsemän paikkaa ja kaupungissa jätet
   assert.deepEqual(g,before);
   g.posts42[0].scout=null;
   assert.deepEqual(rail44(g,fort.id).scout.slots,Array(7).fill(null));
+});
+test('Retkipalkki jättää tilan kortille ja seitsemälle paikalle myös rajakorkeuksilla',()=>{
+  for(const W of [320,390,412,414,568,640,844,1280,1440,3500]){
+    for(const H of [320,390,499,500,558,568,689,690,720,769,770,844,900,1080,1169,1170,1300]){
+      const w=expeditionWidth(W,H);
+      assert.ok(w<=256);
+      for(const folded of [false,true])for(const alert of [false,true]){
+        const v=chart46(w,H,folded,alert),where=`${W}×${H} folded=${folded} alert=${alert}`;
+        assert.ok(v.hand>=34,where);
+        assert.ok(v.links+v.size<v.top && v.top<=v.start,where);
+        assert.ok(v.end-v.move-v.moveH>=(v.inner<110?137:78),where);
+        assert.equal(v.tools+v.rows*v.toolH+v.clockH+v.pad,H);
+        if(folded||W<=568)assert.equal(v.rows,0);
+      }
+    }
+  }
 });

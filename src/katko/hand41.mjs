@@ -1,3 +1,4 @@
+import {offset53} from './layout53.mjs';
 import {leaders,cards,runes,speedOf} from './combat.mjs';
 import {waiting,free} from './recruit.mjs';
 import {budget} from './travel35.mjs';
@@ -226,14 +227,33 @@ export function hand41(s,u,v,table){
    const top=(s.reserveOpen43&&!side?v.drawer.y:Math.min(ceiling,v.rows[0].header.y))-(s.exchange40?34:0);
    // A detached full print preserves every face and stat without covering
    // either rank or taking pointer events away from its neighbours.
-   if(v.city46&&!side){
-     const w=Math.min(216,(top-8.5*clamp(u.H*.017,13,19)-14)/aspect);
-     if(w>=96){
-       const x=clamp(center(inspect.r)-w/2,4,u.W-w-4);
-       u.face(inspect.id,!!inspect.hero,x,top-w*aspect-8.5*clamp(u.H*.017,13,19)-11,w,null);
-     }
-   }
-   ledger(s,u,inspect===focus?inspect:{...inspect,z:1},{...inspect.raised,y:side?top:Math.min(inspect.raised.y,top)});
+   if(v.city46){
+     s.preview59={p:inspect,top};
+   }else ledger(s,u,inspect===focus?inspect:{...inspect,z:1},{...inspect.raised,y:side?top:Math.min(inspect.raised.y,top)});
  }
  s.cardLifts41=prints.filter(p=>p.z>0).map(p=>[p.key,p.z]);
+}
+
+// A print is a screen-space loupe, not a child of the scaled hand. It never
+// intercepts input, and can move beside the hand on short or shifted screens.
+export function preview59(s,u){
+ if(!s.preview59||s.layout53?.editing||s.amount59||s.drag40||s.m)return;
+ const {p,top}=s.preview59,{dx,dy,scale}=offset53(s,'deck');
+ const {W,H,c}=u,cx=center(p.r)*scale+dx;
+ const right=s.mx<W/2,free=right?W-s.mx:s.mx;
+ const ceiling=top*scale+dy-6,notes=8.5*clamp(H*.017,13,19)+10;
+ const ideal=Math.min(430,Math.max(260,W*.201));
+ let w=Math.min(W-12,ideal,(ceiling-notes)/aspect),y=ceiling-notes-w*aspect;
+ let x=clamp(cx-w/2,6,W-w-6),info=true;
+ if(w<ideal*.85 && free>210){
+   // A narrow viewport can trade the statistics panel for a readable print.
+   info=H>550&&free>330;
+   w=Math.min(ideal,free-36,(H-(info?notes:0)-20)/aspect);
+   x=right?W-w-10:10;y=(H-w*aspect-(info?notes:0))/2;
+ }
+ if(w<86)return;
+ c.save();c.shadowColor='#080509c9';c.shadowBlur=14;
+ plate(c,{x:x-2,y:y-2,w:w+4,h:w*aspect+4},'#211424',gold,9);c.restore();
+ u.face(p.id,!!p.hero,x,y,w,null);
+ if(info)ledger(s,u,{...p,z:1},{x,y:y+w*aspect+notes,w});
 }

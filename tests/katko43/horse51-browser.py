@@ -20,13 +20,13 @@ import {track,sample} from './motion37.mjs';
 import {climate} from './traces.mjs';
 const cv=document.querySelector('canvas'), c=cv.getContext('2d',{willReadFrequently:true});
 const g=create46(1800000123456,731),opts={...defaults37,wind:1},z=136;
-g.seed=732;g.devWeather='clear';g.at='2,0';g.strategy46.flag51={color:2,symbol:4};
+g.seed=732;g.devWeather='snow';g.at='2,0';g.strategy46.flag51={color:2,symbol:4};
 reveal(g,0,0,10);
 const team=[{index:g.leader,at:g.at}], view={x:0,y:0};
 let render;
 function ground(t,yaw=defaults37.yaw){
  c.clearRect(0,0,cv.width,cv.height);
- return render(c,g,null,view,{...opts,yaw},cv.width,cv.height,z,t,'clear',2,0);
+ return render(c,g,null,view,{...opts,yaw},cv.width,cv.height,z,t,'snow',2,0);
 }
 function pixels(){return c.getImageData(0,0,cv.width,cv.height).data}
 function diff(a,b,x=0,y=0,w=cv.width,h=cv.height){
@@ -64,14 +64,14 @@ window.review=async()=>{
 };
 window.march=()=>{
  const s=create46(1800000123456,731),[x,y]=coords(s.at);
- s.devWeather='clear';s.strategy46.flag51={color:2,symbol:4};
+ s.devWeather='snow';s.strategy46.flag51={color:2,symbol:4};
  const path=trail(s,s.at,`${x+4},${y}`),route=track([x,y],path);
  let party,plot;
  const zoom=98,options={...opts,headroom:true},mist=c.createPattern(fog(),'repeat');
  for(let t=0;t<route.duration;t+=32){
   c.fillStyle=mist;c.fillRect(0,0,960,560);
   const p=sample(route,t),walk=Object.assign([p.x,p.y],p);
-  plot=render(c,s,walk,{x:x+2,y},options,960,560,zoom,6+t*.001,'clear',p.x,p.y);
+  plot=render(c,s,walk,{x:x+2,y},options,960,560,zoom,6+t*.001,'snow',p.x,p.y);
   const hits=paint(c,s,plot,options,960,560,zoom,6+t*.001,[],null,p.x,p.y);
   party=riders(c,s,heroList(s),walk,plot.project,zoom,6+t*.001,1,hits);
  }

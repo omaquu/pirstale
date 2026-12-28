@@ -145,7 +145,7 @@ with sync_playwright() as pw:
         panel=ev('k=>read35().layout53.find(a=>a.key===k)',key)
         assert abs(panel['dx']-dx)<=1 and abs(panel['dy']-dy)<=1,(panel,dx,dy)
         assert change()==rev and not ev('read35().menu||read35().drag40||read35().map'),errors
-    move_panel('cityNav',*xy('Retkikartta'),-220,20)
+    move_panel('cityNav',*xy('Retkikartta'),220,-280)
     move_panel('deck',*slot('Retki',0),0,-83)
     move_panel('tools',*xy('Muurit'),-500,-340)
     shot('layout-touch')
@@ -221,7 +221,7 @@ with sync_playwright() as pw:
     game([[[i,3] for i in [0,1,2,3,4,5,6]],[[i] for i in [24,25,26,27,28,29,7]],[[8,2]]])
     shot('full')
     assert ev('read35().areas.filter(a=>a[0]==="Päiväkirja").length===1'), 'One calendar, not two'
-    assert ev('read35().nav.y<15'), 'Keep the skyline free'
+    assert ev('read35().nav.y>innerHeight*.6'), 'Keep the skyline free by docking navigation on the lower left'
     assert ev('read35().g.strategy46.started<=read35().g.last-604800000')
     assert ev('read35().areas.map(a=>a[0]).filter(t=>t.startsWith("Tietoa · "))')==['Tietoa · '+k for k in ('Kupari','Malmi','Voimakide','Eväs')]
     assert slot('Linna',0)[0]==slot('Retki',0)[0] and slot('Linna',0)[1]<slot('Retki',0)[1], 'Two aligned ranks required'
@@ -269,7 +269,9 @@ with sync_playwright() as pw:
     print('Landscape: touch reorder, reload, formation and recruitment links OK')
     page.close()
     game([[],[],[[24,2]]],390,844);shot('empty')
-    click('Reservi',True);drag(xy('Reservi · Keihäsmies · 2'),slot('Linna',6),True)
+    click('Reservi',True);click('Reservi · Keihäsmies · 2',True);click('Valitse määrä',True)
+    page.touchscreen.tap(*slot('Linna',6));page.wait_for_timeout(180)
+    click('−',True);click('Siirrä',True)
     drag(xy('Reservi · Keihäsmies · 1'),slot('Retki',0),True)
     drag(slot('Linna',6),slot('Retki',0),True,False)
     print('Training stock: first two stacks and rejected singleton merge OK')

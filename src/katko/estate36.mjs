@@ -6,7 +6,7 @@ import {weekly46} from './weekly46.mjs';
 import { items, lines } from './data.mjs';
 import { docket, panelBounds } from './ledger36.mjs';
 import { frame, bevel, resource, icon, rule } from './ornament36.mjs';
-import { gold, mint, light, mute } from './ink35.mjs';
+import { gold, mint, light, mute, surface } from './ink35.mjs';
 import { houseArt36, townPlate40 } from './town35.mjs';
 import { command, silk, walnut, now42, clock42 } from './fort42trim.mjs';
 import { can, defense } from './idle.mjs';
@@ -14,6 +14,26 @@ import { free } from './recruit.mjs';
 import { cards, leaders } from './combat.mjs';
 import { stone as masonry } from './town39Stone.mjs';
 const numerals = ['', 'I', 'II', 'III', 'IV', 'V', 'V ✦'];
+// Only immutable illustrations are cached; prices, jobs and hit areas stay live.
+const prints61=new Map();
+function inspection61(race,key,level,w,h,inset){
+  if(w<=10||h<=6+inset)return;
+  const id=[race,key,level,w,h,inset].join(':');
+  let print=prints61.get(id);
+  if(!print){
+    const scale=Math.min(2,768/Math.max(w,h));
+    print=surface(Math.ceil(w*scale),Math.ceil(h*scale));
+    const art=surface(print.width,print.height),ink=art.getContext('2d');
+    ink.scale(print.width/w,print.height/h);
+    if(!houseArt36(ink,race,key,level,5,2+inset,w-10,h-6-inset))return;
+    const c=print.getContext('2d');
+    c.shadowColor='#080509ad';c.shadowBlur=6*scale;c.shadowOffsetY=3*scale;
+    c.drawImage(art,0,0);
+    if(prints61.size>=12)prints61.delete(prints61.keys().next().value);
+  }else prints61.delete(id);
+  prints61.set(id,print);
+  return print;
+}
 // Figure and background are independent so the production atlas remains authoritative.
 function landscape(u, g, key, level, x, y, w, h, marked, inset = 0) {
   const { c, rect } = u;
@@ -37,10 +57,9 @@ function landscape(u, g, key, level, x, y, w, h, marked, inset = 0) {
   ground.addColorStop(0.85, '#2e231fe8');
   ground.addColorStop(1, '#1b1416');
   rect(x, y + h * 0.68, w, h * 0.32, ground);
-  c.shadowColor = '#080509ad';
-  c.shadowBlur = 6;
-  c.shadowOffsetY = 3;
-  houseArt36(c, g.people, key, level, x + 5, y + 2 + inset, w - 10, h - 6 - inset);
+  // Blur a tightly cropped print, not the entire high-resolution building atlas.
+  const print=inspection61(g.people,key,level,w,h,inset);
+  if(print)c.drawImage(print,x,y,w,h);
   c.restore();
   bevel(c, x, y, w, h, marked);
 }

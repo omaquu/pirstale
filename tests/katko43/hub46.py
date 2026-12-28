@@ -12,7 +12,11 @@ with tempfile.TemporaryDirectory(dir=shots) as dbpath:
         Thread(target=web.serve_forever,daemon=True).start()
         browser=pw.chromium.launch(channel='chrome',headless=True)
         q=browser.new_page(viewport={'width':1440,'height':900});issues=[]
-        q.route(re.compile(r'^https?://(?!127\.0\.0\.1:1904[67]/)'),lambda route:route.abort())
+        def loopback(route):
+            prefix='https://pirstale-api.omaquu.com/'
+            if not route.request.url.startswith(prefix+'api/'):return route.abort()
+            route.fulfill(response=route.fetch(url=preview46.API+'/'+route.request.url[len(prefix):],max_redirects=0))
+        q.route(re.compile(r'^https?://(?!127\.0\.0\.1:1904[67]/)'),loopback)
         q.on('pageerror',lambda e:issues.append(str(e)[:250]))
         q.on('response',lambda r:issues.append((r.status,r.url.split('?')[0][-90:])) if r.status>=400 else None)
         q.add_init_script("if (location.pathname==='/katko43/index.html')history.replaceState(null,'','#qa')")
@@ -83,7 +87,7 @@ with tempfile.TemporaryDirectory(dir=shots) as dbpath:
             assert f.frame_element().bounding_box()==host
             shot('chat');assert 'Piilota' in chat.inner_text();chat.click()
             print('PASS: chat POST and re-open on disposable local server')
-            edit(True);move('guide',255,82);move('cityNav',-233,12);move('deck',0,-44);shot('asettelu')
+            edit(True);move('guide',255,-152);move('cityNav',233,-156);move('deck',0,-44);shot('asettelu')
             done=q.locator('.v2-layout-edit-bar .v2-btn-gold').filter(has_text='Valmis')
             for key in ('Shift+Tab','Tab'):
                 f.locator('#hud').focus()
@@ -97,15 +101,18 @@ with tempfile.TemporaryDirectory(dir=shots) as dbpath:
             assert host==f.frame_element().bounding_box()
             assert not f.evaluate('read35().menu || read35().drag40 || read35().map')
             click('Tehtäväopas');click('Lunasta palkinto');click('Avaa reservi');shot('reservi')
-            def drag(source,target):
+            def drag(source,target,split=False):
                 host=f.frame_element().bounding_box()
                 def point(prefix):
                     a=f.evaluate('n=>read35().areas.find(a=>a[0].startsWith(n))',prefix)
                     assert a,(prefix,labels());return host['x']+a[1],host['y']+a[2]
                 a,b=point(source),point(target);rev=f.evaluate('read35().g.rev')
+                if split:q.keyboard.down('Shift')
                 q.mouse.move(*a);q.mouse.down();q.mouse.move(*b,steps=14);q.mouse.up()
+                if split:
+                    q.keyboard.up('Shift');q.wait_for_timeout(200);shot('maara');click('−');click('Siirrä')
                 f.wait_for_function('rev=>read35().g.rev===rev+1 && !read35().busy',arg=rev,timeout=5000)
-            drag('Reservi · Keihäsmies','Linna · Vapaa paikka 1')
+            drag('Reservi · Keihäsmies','Linna · Vapaa paikka 1',True)
             if not f.evaluate('read35().reserveOpen43'):click('Reservi')
             drag('Reservi · Keihäsmies','Retki · Vapaa paikka 3')
             if f.evaluate('read35().reserveOpen43'):q.keyboard.press('Escape')
@@ -113,7 +120,7 @@ with tempfile.TemporaryDirectory(dir=shots) as dbpath:
             assert f.evaluate('read35().g.posts42[0].scoutSlots45[2]===24 && read35().g.posts42[0].troops42[24]===1')
             assert not {'Kohteet','Valikko'} & set(labels())
             click('Vuorokaudenaika');edit(True);move('menu:cycle41',-92,12);edit(False);shot('kello');assert 'Automaattinen' not in labels();click('×')
-            click('Vahvistukset');shot('vahvistukset');click('Tuuli ·');shot('tuuli');click('‹')
+            click('Kätkön toiminnot');click('Vahvistukset');shot('vahvistukset');click('Tuuli ·');shot('tuuli');click('‹')
             click('Kallio ·');click('Kiinnitä · Keihäsmies');shot('kiinnitetty')
             assert f.evaluate('read35().g.runes[24]')=='guard'
             click('Irrota · Keihäsmies');click('‹');click('Linnan suoja');shot('suoja');click('×')
@@ -131,8 +138,10 @@ with tempfile.TemporaryDirectory(dir=shots) as dbpath:
             click('Muurit');shot('tyomaa');q.keyboard.press('Escape');q.wait_for_timeout(350)
             click('Retkikartta');f.wait_for_function('!!read35().stats',timeout=15000);q.mouse.move(310,370);q.wait_for_timeout(1300);shot('kartta')
             start=f.evaluate('[read35().g.at,read35().g.ap]');edit(True);move('sidebar',-120,0);move('stocks',86,96);edit(False)
-            nav,rail=panel('mapNav'),panel('sidebar')
-            assert nav['x']+nav['w']<=rail['x'] or rail['x']+rail['w']<=nav['x'],(nav,rail)
+            rail=panel('sidebar');assert not panel('mapNav')
+            for name in ['Kaupunki','Retkikartta']:
+                x,y=f.evaluate('n=>read35().areas.find(a=>a[0]===n).slice(1)',name)
+                assert rail['x']<=x<rail['x']+rail['w'] and rail['y']<=y<rail['y']+rail['h'],(name,x,y,rail)
             shot('kartta-siirretty');click('Keskitä retkeläiseen')
             assert start==f.evaluate('[read35().g.at,read35().g.ap]')
             edit(True);reset();edit(False);click('Keskitä retkeläiseen')

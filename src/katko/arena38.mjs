@@ -1,5 +1,5 @@
 import {panel53} from './layout53.mjs';
-import {layout50,next50,skills50,moves50} from './battleHud50.mjs';
+import {layout50,turnCards50,skills50,moves50} from './battleHud50.mjs';
 import {trim40} from './arena40-trim.mjs';
 import { lens39 } from './arena39-camera.mjs';
 // The combat model owns initiative, damage, movement and command eligibility.
@@ -216,15 +216,26 @@ function logLines(b,r,p){
   return [r.skill+' · '+entries.join('   '),...(r.old.log??[])].slice(0,5);
 }
 function upcoming(s,u,l,b,visible,p,inspect){
-  const {c,plate,txt,rect}=u,{queue:{x,y,w,h},rail}=l, r=s.anim;
-  const current=r?.old??b, actor=current.command?null:C.active(current), mid=x+w/2;
-  const tight=h<112, rows=h>=153?2:1, head=tight?17:24, footer=rows*17+9;
+  const {c,plate,txt,rect}=u,{queue,rail,compact}=l,{y,h}=queue,r=s.anim;
+  const current=r?.old??b, actor=current.command?null:C.active(current);
+  const tight=h<112||compact, rows=h>=153&&!compact?2:1, head=tight?17:24, footer=rows*17+9;
   const turn={...current,units:visible};
-  const order=C.turnOrder38(turn,8);
-  const action=actor&&current.field50?moves50(current)[s.choice]?.name:null;
-  const label=(r?.split&&p<r.split?C.cards[r.actor.type].name+' liikkuu':r?.skill)||b.result||(actor?`${C.cards[actor.type].name} × ${C.count(actor)}   ·   ${action??C.cards[actor.type].skill}   ·   Voima ${power(actor)}   ·   Nopeus ${C.speedOf(actor)}`:
-    `${C.leaders[b.leader].name}   ·   ${C.commanderMoves(b.leader)[s.choice].name}   ·   Valitse kohde`);
-  plate(x,y,w,h);
+  const initiative=C.turnOrder38(turn,8);
+  if(compact)plate(queue.x,y,queue.w,h);
+  const inset=b.field50?turnCards50(u,l,turn,initiative,inspect,head,footer):0;
+  const x=queue.x+inset,w=queue.w-inset,mid=x+w/2;
+  // Don't restart the same lineup when the simulation wraps into a new round.
+  const order=!b.field50?initiative:compact?[]:[...new Set(initiative)].slice(2,2+Math.floor((w-18)/42));
+  let label=(r?.split&&p<r.split?C.cards[r.actor.type].name+' liikkuu':r?.skill)||b.result;
+  if(!label){
+    const name=actor?`${C.cards[actor.type].name} × ${C.count(actor)}`:C.leaders[b.leader].name;
+    const action=actor&&current.field50?moves50(current)[s.choice]?.name:null;
+    const parts=actor?[action??C.cards[actor.type].skill,`Voima ${power(actor)}`,`Nopeus ${C.speedOf(actor)}`]:
+      [C.commanderMoves(b.leader)[s.choice].name,'Valitse kohde'];
+    if(!b.field50)parts.unshift(name);
+    label=parts.join(b.field50&&w<425?' · ':'   ·   ');
+  }
+  if(!compact)plate(x,y,w,h);
   txt(label,mid,y+head*.59,tight?12:15,actor?.side?coral:gold,'center',w-24,true);
   const space=(w-c.measureText(label).width)/2-27;
   if(space>44){rule(c,x+12,y+head*.59,space);rule(c,x+w-12-space,y+head*.59,space)}
@@ -232,21 +243,22 @@ function upcoming(s,u,l,b,visible,p,inspect){
   const room=h-footer-head-5-ribbon,unit=min((w-18)/max(1,order.length),(room+ribbon)*.98), cw=min(unit-6,room/ratio);
   order.forEach((idx,j)=>{
     const v=visible[idx], hero=idx===-1,id=hero?current.leader:v.type;
-    const cx=mid+(j-(order.length-1)*.5)*unit,width=cw*(j?.88:1),height=width*ratio;
+    const active=!b.field50&&!j;
+    const cx=mid+(j-(order.length-1)*.5)*unit,width=cw*(active?1:.88),height=width*ratio;
     const a=cx-width/2,z=y+head+room-height+1;
     const tint=hero?gold:hue(v);
     const hot=inside(s,cx-unit/2,y+head,unit,room+5);
     c.save();
-    if(!j||hot){c.shadowColor=gold;c.shadowBlur=9;rect(a,z,width,height,'#edc167')}
-    trim(u,a-1,z-1,width+2,height+2,!j||hot?gold:hue(v),j?1.3:2.4);c.restore();
+    if(active||hot){c.shadowColor=gold;c.shadowBlur=9;rect(a,z,width,height,'#edc167')}
+    trim(u,a-1,z-1,width+2,height+2,active||hot?gold:hue(v),active?2.4:1.3);c.restore();
     if(hero||s.g.bag)u.face(id,hero,a,z,width,null);
     rect(a,z+height+1,width,2,hero?gold:hue(v));
-    if(!j)amethyst(c,a,z+height*.5,min(4,width*.12));
+    if(active)amethyst(c,a,z+height*.5,min(4,width*.12));
     if(ribbon){
-      if(!j||hero)txt(!j?'NYT':C.leaders[id].name,cx,z+height+11,11,tint,'center',unit-4);
+      if(active||hero)txt(active?'NYT':C.leaders[id].name,cx,z+height+11,11,tint,'center',unit-4);
       else stackLabel(u,v,cx,z+height+11,min(unit-4,63),11,tint);
     }
-    inspect(idx,cx-unit/2,y+head,unit,room+5+ribbon,`Vuoro ${j+1} · ${hero?C.leaders[id].name:C.cards[id].name}`);
+    inspect(idx,cx-unit/2,y+head,unit,room+5+ribbon,`Vuoro ${j+(b.field50?3:1)} · ${hero?C.leaders[id].name:C.cards[id].name}`);
   });
   const logs=logLines(b,r,p),start=y+h-footer;
   rect(x+10,start+1,w-20,1,'#946d5085');
@@ -301,8 +313,7 @@ export function arenaHud(s,u,l,b,visible,p,can){
   if(b.field50){
     const own=l.commanders50[0];
     inspect(-1,own.x-own.d/2,own.y-own.d/2,own.d,own.d,'Komentaja · '+C.leaders[b.leader].name);
-  panel53(s,u,'next','Seuraava',b.field50?l.hero:null,()=>next50(u,l,{...shown,units:visible},inspect));
-  panel53(s,u,'skills','Iskut',b.field50?l.skills50:null,()=>skills50(s,u,l,shown,can,ability,inside,shown.command?baseAttack(shown):0));
+    panel53(s,u,'skills','Iskut',l.skills50,()=>skills50(s,u,l,shown,can,ability,inside,shown.command?baseAttack(shown):0));
   }else heroPanel(s,u,l,b,can,inspect);
   panel53(s,u,'actions','Komennot',b.field50?l.actions:null,()=>controls(s,u,l,b,can));
   panel53(s,u,'turns','Vuorot',b.field50?l.queue:null,()=>upcoming(s,u,l,b,visible,p,inspect));

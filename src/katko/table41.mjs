@@ -1,3 +1,4 @@
+import {engineSlot59} from './engineSlot59.mjs';
 import {fallen51} from './revival51-state.mjs';
 import {commander49} from './artillery49.mjs';
 import {leaders} from './combat.mjs';
@@ -122,7 +123,7 @@ function captains(s,u,v,list){
  bind(u,reserve,'Reservi',()=>{
    s.reserveOpen43=!s.reserveOpen43;s.overCard41=null;s.focus=-1;
    if(s.exchange40?.from===-1)s.exchange40=null;
-   if(s.reserveOpen43)s.cityLog40=false;
+   if(s.reserveOpen43&&!v.city46)s.cityLog40=false;
  });
  return {prints,swapHot,allowSwap};
 }
@@ -154,16 +155,17 @@ function drawer43(s,u,v,list,page,pages){
  rule(c,r.x+12,r.y+h-2,r.w-24);
 }
 export function table41(s,u,v,list,page,pages){
- if(s.g.strategy46){v.logOpen=!!s.cityLog40;cityLayout46(v)}
+ if(s.g.strategy46){v.logOpen=false;cityLayout46(v)}
  surface42(s,u,v);
  if(v.folded){
    const {x,y,w,h}=v.fold;
    u.button(x,y,w,h,'Avaa kokoonpano',()=>{s.fold40=false});return;
  }
  journal(s,u,v);
- bind(u,v.log,'Retkiloki',()=>{s.exchange40=null;s.reserveOpen43=false;s.cityLog40=!v.city46||!s.cityLog40});
+ bind(u,v.log,'Retkiloki',()=>{s.exchange40=null;s.reserveOpen43=false;s.cityLog40=!v.city46||!(s.cityLog40??(u.W>=1050&&u.H>=490))});
  if(!v.city46||!s.layout53||s.reserveOpen43||s.m)tools45(s,u,v);
  const table=captains(s,u,v,list);
+ if(v.city46)engineSlot59(s,u,v,list);
  if(s.reserveOpen43)drawer43(s,u,v,list,page,pages);
  return table;
 }

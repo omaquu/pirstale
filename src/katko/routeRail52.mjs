@@ -8,8 +8,8 @@ import {gold,mint,light} from './ink35.mjs';
 export function routeRail52(s,u,width,top){
  const {c,txt,rect,hit}=u;
  const limit=(s.map?u.H-84:s.city40.h-38),links=directions52(s);
- const roomy=width>=735 && limit-top>=links.length*34+44;
- const minimal=limit-top<122 || (!s.map&&width<480) || (roomy&&s.foldRail52);
+ const roomy=(s.map||width>=1050) && width>=735 && limit-top>=links.length*34+44;
+ const minimal=(!s.map&&width<1050)||limit-top<122 || (!s.map&&width<480) || (roomy&&s.foldRail52);
  const expanded=roomy && !s.foldRail52;
  const v=railLayout52(width,limit,top,links.length,expanded);
  if(width<480){v.w=116;v.x=width-v.w-6}

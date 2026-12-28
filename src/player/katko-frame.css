@@ -119,3 +119,19 @@
   [data-v2-tab="hideout"] .v2-nav-btn .v2-nav-ico {display:none;}
   [data-v2-tab="hideout"] .v2-top-right-row {gap:3px;}
 }
+/* One permanent row; account tools open over the game, without resizing it. */
+.katko-tools61 {display:none;}
+@media (max-width:960px), (max-height:520px) {
+  .player-hub[data-ui="v2"][data-v2-tab="hideout"] {grid-template-rows:48px minmax(0,1fr);}
+  /* Keep the expanded chat below the second row, without moving the iframe. */
+  [data-v2-tab="hideout"]:is([data-katko-tools],[data-layout-edit]) .v2-top-chrome {height:96px; z-index:200;}
+  [data-v2-tab="hideout"] .katko-tools61 {
+    position:absolute; left:4px; top:3px; z-index:5; display:block; width:42px; height:41px;
+    color:#ffdf91; background:linear-gradient(#392738,#140e20); border:1px solid #aa8252; border-radius:8px; font-size:21px;
+  }
+  [data-v2-tab="hideout"]:not([data-layout-edit]) .v2-top-left-col {padding-left:46px;}
+  [data-v2-tab="hideout"]:has(.v2-floating-chat-anchor.is-left) .katko-tools61 {left:110px;}
+  [data-v2-tab="hideout"]:not([data-layout-edit]):has(.v2-floating-chat-anchor.is-left) .v2-top-left-col {padding-left:154px;}
+  [data-v2-tab="hideout"]:not([data-layout-edit]) .v2-brand-logo {display:none;}
+  [data-v2-tab="hideout"]:not([data-layout-edit]):not([data-katko-tools]) .v2-top-chrome .v2-top-right {visibility:hidden;}
+}

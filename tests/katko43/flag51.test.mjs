@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {prepareEnlist43} from '../../src/katko/enlist43.mjs';
 
 import {flagMenu51} from '../../src/katko/flagView51.mjs';
-import {validateFlag51} from '../../src/katko/flag51.mjs';
+import {symbols51,validateFlag51} from '../../src/katko/flag51.mjs';
 
 test('Oma lippu: kaupungin luonnos lähetetään vain vahvistuksesta, myös indeksillä nolla',()=>{
   const commands=[],saved=Object.freeze({color:5,symbol:4});
@@ -38,9 +38,11 @@ test('Oma lippu: vahvistus on mahdollinen myös oletuslipulla ilman sankarien au
 });
 
 test('Oma lippu: hyväksy vain värin ja tunnuksen sallitut indeksit',()=>{
-  for(let color=0;color<6;color++)for(let symbol=0;symbol<6;symbol++)assert.equal(validateFlag51({color,symbol}),true);
+  assert.deepEqual(symbols51.slice(0,6),['Pohjantähti','Ikikuusi','Kuunsirppi','Haukka','Kruunu','Majakka']);
+  assert.equal(new Set(symbols51).size,12);
+  for(let color=0;color<6;color++)for(let symbol=0;symbol<12;symbol++)assert.equal(validateFlag51({color,symbol}),true);
   for(const x of [-1,6,0.2,NaN,null,undefined,'1',true,{},[]]){
-    assert.equal(validateFlag51({color:0,symbol:x}),false);
+    assert.equal(validateFlag51({color:0,symbol:x===6?12:x}),false);
     assert.equal(validateFlag51({color:x,symbol:0}),false);
   }
   for(const x of [undefined,null,[],0,'',Object.create({color:0,symbol:0}),{color:1,symbol:2,extra:true}])assert.equal(validateFlag51(x),false);

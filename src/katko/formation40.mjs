@@ -4,6 +4,7 @@ import {armyLimit,fieldSize,trained,waiting} from './recruit.mjs';
 import {reserve42,atGate} from './roster42.mjs';
 import {slots45} from './slots45.mjs';
 import {plan43} from './muster43.mjs';
+import {offset53} from './layout53.mjs';
 import {gold,mint} from './ink35.mjs';
 import {deckPlan41,deckHeight41,slotHit43,fan42} from './deck41.mjs';
 import {table41,hand41} from './table41.mjs';
@@ -39,7 +40,7 @@ function proposal(s,data,dest){
   if(s.deck43?.away47&&(from===1||to===1))return;
   if(from===to&&(from===-1||index===data.i))return;
   const a=[from,to,id,index];
-  if(s.g.realm42)return {...plan43(s.g,a,castleId),a};
+  if(s.g.realm42)return {...plan43(s.g,a,castleId,true),a};
   // Pre-castle saves still issue their original expedition-only order.
   if(!to||!from)return {error:'Tämä tallennus ei tue linnan joukkoja.'};
   const ids=s.g.army.filter(i=>i!==id&&fieldSize(s.g,i));
@@ -48,11 +49,23 @@ function proposal(s,data,dest){
   return {ids,label:to<0?'Siirrä reserviin':'Siirrä retkelle'};
 }
 function commit(s,data,dest){
-  const plan=proposal(s,data,dest);
+  if(s.amount59)return;
+  const plan=proposal(s,data,dest),selected=s.exchange40;
+  const choose=s.shift59 || (selected?.choose59 && selected.id===data.id && selected.from===data.from);
   s.exchange40=null;s.notice40=null;s.overCard41=null;
   if(plan?.error){s.notice40={msg:plan.error,until:performance.now()+2400};return}
   if(plan?.ids)return s.send('formation40',plan.ids);
-  if(plan?.label)return s.send('transfer43',plan.a,data.castleId);
+  if(!plan?.label)return;
+  if(plan.amount!=null){
+    if(choose){
+      s.amount59={...plan,castleId:data.castleId,rev:s.g.rev};
+      s.focus=1;s.mx=s.my=-500;s.raisedHit41=null;s.until=0;
+      s.areas.length=0;
+      return;
+    }
+    plan.a.push(plan.amount);
+  }
+  return s.send('transfer43',plan.a,data.castleId);
 }
 export function drop40(s,x,y){
   if(!s.drag40||s.fold40||s.map||s.m||s.g.battle||!s.deck43)return;
@@ -74,7 +87,8 @@ function ghost(s,u,plan){
   c.save();c.translate(cx,cy);c.rotate(p.angle);c.globalAlpha=.88;
   u.face(data.id,false,-w/2,-h/2,w,null);c.restore();
   const edge=(Math.abs(Math.cos(p.angle))*h+Math.abs(Math.sin(p.angle))*w)/2;
-  hint(u,plan?.label||plan?.error||'Peru siirto',!!plan?.label,cx,clamp(cy-edge>=36?cy-edge-34:cy+edge+5,2,u.H-31));
+  const help=plan?.amount!=null?' · Shift: määrä':'';
+  hint(u,plan?.label?plan.label+help:plan?.error||'Peru siirto',!!plan?.label,cx,clamp(cy-edge>=36?cy-edge-34:cy+edge+5,2,u.H-31));
 }
 function slot(s,u,table,list,from,i,r,unit){
   const {castleId}=list,zone=from<0?'Reservi':from?'Retki':'Linna';
@@ -87,10 +101,11 @@ function slot(s,u,table,list,from,i,r,unit){
     const source=s.exchange40;
     if(source&&(from>=0||source.from>=0))return commit(s,source,dest);
     s.notice40=null;
-    if(data){s.exchange40=source?.id===data.id?null:data;return}
+    if(data){s.exchange40=source?.id===data.id?null:{...data,choose59:!!s.shift59};return}
     s.exchange40=null;
     if(from<0||!list.home)return s.open('train41');
-    s.cityLog40=false;s.reserveOpen43=true;s.focus=-1;
+    if(!s.g.strategy46)s.cityLog40=false;
+    s.reserveOpen43=true;s.focus=-1;
   };
   const bounds=from<0?r:slotHit43(s.deck43.rows[from],i);
   bind(u,bounds,title,use);
@@ -151,10 +166,19 @@ export function formation40(s,u){
     for(const [i,r] of v.reserveSlots.entries())slot(s,u,table,list,-1,i,r,list.reserve[page*armyLimit+i]);
   }
   const {x,y,data}=s.drag40??{x:s.mx,y:s.my,data:s.exchange40};
-  // The button toggles the drawer on click; only a deliberate drop there returns a stack.
-  const dest=!s.drag40&&over(s,v.reserve)?null:target(v,s.reserveOpen43,x,y);
+  // Once a deployed card is selected the reserve tab is itself a destination,
+  // including when the drawer has no free cell or is folded shut.
+  const returnToReserve=v.city46 && s.exchange40?.from>=0;
+  if(returnToReserve){
+    const tab=s.areas.findLast(a=>a.title==='Reservi');
+    if(tab)tab.fn=()=>commit(s,data,{to:-1,index:0});
+  }
+  const dest=!s.drag40&&!returnToReserve&&over(s,v.reserve)?null:target(v,s.reserveOpen43,x,y);
   const plan=proposal(s,data,dest);
   hand41(s,u,v,table);
+  // The screen-space card loupe can otherwise hide the tap controls and
+  // the entire destination row on a phone. Keep ordinary hover previews.
+  if(v.city46 && s.exchange40)s.preview59=null;
   if(s.swapStart44!=null){
     s.raisedHit41=s.overCard41=null;
     const top=v.previewBottom??v.y-55;
@@ -181,7 +205,20 @@ export function formation40(s,u){
       const side=s.reserveOpen43&&v.sideNote;
       const width=side?v.drawer.x:W;
       const top=s.reserveOpen43&&!side?v.drawer.y:Math.min(v.previewBottom??v.y,v.rows[0].header.y);
-      hint(side?{...u,W:width}:u,label,!note&&!plan?.error,width/2,Math.max(2,top-33));
+      if(data&&v.city46&&!note){
+        // Tap a source, arm quantity choice, then tap a destination. On a short
+        // phone the drawer reaches the top, so use the space beside its tab.
+        const {dy,scale}=offset53(s,'deck');
+        const below=top+dy/scale<38 && (H-dy)/scale-H>=38;
+        const tight=!below && top+dy/scale<38,span=tight?v.reserve.x:width;
+        const h=tight?v.reserve.h:34,y=below?H+2:tight?v.reserve.y:top-h-2;
+        const w=Math.min(132,span-8),cx=span/2;
+        const prompt=plan?.error || (data.choose59?'Valitse kohde':plan?.label||'Valitse kohde');
+        if(span>=275)hint({...u,W:cx+6},prompt,!plan?.error,cx-68,y+(h-29)/2);
+        u.button(span>=275?cx+5:cx-w/2,y,w,h,data.choose59?'✓ Valitse määrä':'Valitse määrä',()=>{
+          data.choose59=!data.choose59;
+        },data.choose59);
+      }else hint(side?{...u,W:width}:u,label,!note&&!plan?.error,width/2,Math.max(2,top-33));
     }
   }
   c.restore();

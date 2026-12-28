@@ -1,5 +1,6 @@
 import {meetingSide,mountHeight} from './perf38-marks.mjs';
 import {adjacent37} from './nav37.mjs';
+import {registerScenery} from './occlusion59.mjs';
 import {sites,walls} from './map39-sites.mjs';
 import {siteMarks} from './map39-marks.mjs';
 import {horse} from './gait37.mjs';
@@ -74,12 +75,18 @@ export function paint(c,g,plot,opts,w,h,z,t,path,target,rx,ry,meeting=target,arr
      }
     }
    }
-   if(H>z*.07)place(q,art[q.art],x,y,H);
+   const im=art[q.art];
+   // The lower tenth of land0–7 spans up to .41 widths either side of
+   // the root. Fit that footing inside nav37's reserved disk: tall crags
+   // otherwise spill onto both legal lanes. Never resize with rider motion.
+   if(g.nav37&&q.radius)H=Math.min(H,z*q.radius*im.height/(.41*im.width));
+   if(H>z*.07)place(q,im,x,y,H);
   }
   items.sort((a,b)=>a.y-b.y);
   if(items.some(p=>p.curtain))items=items.flatMap(p=>p.curtain?[p,p.curtain]:p);
   if(plot.projection)plot.projection.items=items;
  }
+ registerScenery(hits,items);
  plot.drawProps(c,items,w,h,opts.wind??1,t,plot.stats,plot.joined);
  for(const q of items){
   const {x,y,w:W,h:H,im}=q;

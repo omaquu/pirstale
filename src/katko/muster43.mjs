@@ -47,20 +47,33 @@ function reorder(h,i,index){
 }
 // The reserve has no slots or runes. Its count follows from ready minus
 // deployments; never debit it again. A partial merge leaves its rune behind.
-function across(g,src,dst,id,n,index,to,other,rank){
-  const existing=dst?.troops42[id]??0;
-  const last=src?.army.length===1, target=dst?.slots[index];
-  // Even an otherwise empty detachment can exchange its last group. When
-  // the recipient already has that species, merge only if the whole swap fits.
-  const swap=target!=null && target!==id && (last || (!existing && dst.army.length===armyLimit));
-  const room=cards[id].cap-existing;
+function across(g,src,dst,id,n,index,to,other,rank,requested,maximum){
+  const existing=dst?.troops42[id]??0,room=cards[id].cap-existing;
+  const last=src?.army.length===1,target=dst?.slots[index];
+  const exchange=target!=null && target!==id;
+  const forced=exchange && !existing && dst.army.length===armyLimit;
   if(room<=0)throw Error('Kohderyhmä on täysi.');
-  if(last&&!swap&&n===1)throw Error('Viimeinen yksikkö · vaihda eri ryhmään tai värvää lisää.');
-  if(last&&swap&&room<n)throw Error('Vaihda tyhjään paikkaan tai saman lajin ryhmään.');
-  // Two first recruits may complete offline together. Leave one available
-  // for the other empty row. A last deployed stack can spare one at a time.
-  const leaveOne=!src && g.recruit43 && n>1 && !other.army.length;
-  const amount=last&&!swap ? 1 : dst ? Math.min(n-Number(leaveOne),room) : n;
+  if(last&&!exchange&&n===1)throw Error('Viimeinen yksikkö · vaihda eri ryhmään tai värvää lisää.');
+  let amount,swap,limits;
+  if(maximum || requested!=null){
+    // Never leave an occupied post empty. A whole-stack exchange can replace
+    // its last unit. A split need not displace a neighbour unless the row is full.
+    const keep=(last&&!exchange) || (src?.runes[id] && dst?.runes[id]);
+    const max=Math.min(n-Number(!!keep),room);
+    const min=forced && src?.army.length===armyLimit && !src.troops42[target] ? n : 1;
+    if(max<min)throw Error('Irrota toinen riimu ennen yhdistämistä.');
+    amount=requested??max;
+    if(amount<min || amount>max)throw Error(`Valitse määrä väliltä ${min}–${max}.`);
+    swap=forced || (last && exchange && amount===n);
+    limits={amount,min,max,total:n,rank:rank??1};
+  }else{
+    // Four-field orders (classic, older clients and defense shortcuts) retain
+    // the automatic first-recruit split and one-at-a-time last-stack rule.
+    swap=forced || (last && exchange);
+    if(last&&swap&&room<n)throw Error('Vaihda tyhjään paikkaan tai saman lajin ryhmään.');
+    const leaveOne=!src && g.recruit43 && n>1 && !other.army.length;
+    amount=last&&!swap ? 1 : dst ? Math.min(n-Number(leaveOne),room) : n;
+  }
   const origin=src?.slots.indexOf(id), rune=amount===n && src?.runes[id];
   if(src){
     if(amount===n)remove(src,id);
@@ -76,7 +89,7 @@ function across(g,src,dst,id,n,index,to,other,rank){
     label='Vaihda · '+cards[target].name;
   }
   if(dst)put(dst,id,amount,index,rune,rank);
-  return `${label} · ${amount}`+(release?' · Riimu vapautuu':'');
+  return {label:`${label} · ${amount}`+(release?' · Riimu vapautuu':''),...limits};
 }
 function castle(g,b,expedition){
   const p=typeof b==='string' && g.posts42.find(p=>p.id===b);
@@ -114,10 +127,12 @@ export function formation43(g,ids,b){
   }
   commitRow(g,post,1,next);
 }
-function draft(g,a,b){
+function draft(g,a,b,maximum=false){
   if(!g?.realm42 || g.battle || g.lost)throw Error('Joukkoja ei voi siirtää nyt.');
-  if(!Array.isArray(a) || a.length!==4 || ![...a].every(Number.isSafeInteger))throw Error('Tarkista siirto.');
-  const [from,to,id,index]=a;
+  if(!Array.isArray(a) || !(a.length===4 || (g.strategy46 && a.length===5)) || ![...a].every(Number.isSafeInteger))
+    throw Error('Tarkista siirto.');
+  const [from,to,id,index,requested]=a;
+  if(from===to && requested!=null)throw Error('Paikkaa voi vaihtaa vain koko ryhmälle.');
   if(![-1,0,1].includes(from) || ![-1,0,1].includes(to) || !cards[id] || index<0 || index>=armyLimit
      || (to===-1 && (from===-1 || index!==0)))throw Error('Tarkista ryhmä ja paikka.');
   const expedition=from===1 || to===1;
@@ -127,11 +142,14 @@ function draft(g,a,b){
   const src=rows[from],dst=rows[to];
   const {n,rank}=src ? {n:src.troops42[id],rank:src.ranks[id]} : reserveGroup(g,id,dst.ranks[id]??1);
   available(g,id,n);
-  const label=from===to ? reorder(src,id,index) : across(g,src,dst,id,n,index,to,rows[1-to],rank);
-  return {label,index:dst?.slots.indexOf(id),post,rows,expedition,guard:from===0 || to===0};
+  const plan=from===to ? {label:reorder(src,id,index)} :
+    across(g,src,dst,id,n,index,to,rows[1-to],rank,requested,maximum && g.strategy46);
+  return {plan:{...plan,index:dst?.slots.indexOf(id)},post,rows,expedition,guard:from===0 || to===0};
 }
-export function plan43(g,a,b){
-  try {const {label,index}=draft(g,a,b);return {label,index}}
+// Only previews may request the maximum. The deck sends the exact previewed
+// amount; the authoritative commit rechecks it against the current roster.
+export function plan43(g,a,b,maximum=false){
+  try {return draft(g,a,b,maximum).plan}
   catch(e){return {error:e.message}}
 }
 function commitRow(g,post,side,{slots,ranks,...row}){
@@ -140,11 +158,11 @@ function commitRow(g,post,side,{slots,ranks,...row}){
   post[side?'scoutSlots45':'slots45']=slots;
 }
 export function transfer43(g,a,b){
-  const {label,post,rows,expedition,guard}=draft(g,a,b);
+  const {plan,post,rows,expedition,guard}=draft(g,a,b);
   if(guard)commitRow(g,post,0,rows[0]);
   if(expedition){
     commitRow(g,post,1,rows[1]);
     if(g.chronicle)g.chronicle.done.army=true;
   }
-  return label;
+  return plan.label;
 }

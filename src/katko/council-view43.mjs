@@ -1,3 +1,4 @@
+import {choices59,compare59,unavailableCard59} from './heroStatus59.mjs';
 import {heroTag47} from './city47.mjs';
 import {fallen51,revivalLocks51} from './revival51-state.mjs';
 import {cards,commanderMoves} from './combat.mjs';
@@ -38,13 +39,15 @@ function drawPrint(s,u,id,x,y,w){
 }
 function grid(s,u,seat,job){
  const {m,g}=s,{button,hit,txt,plate}=u;
- const list=options(g,seat.id,job),free=list.filter(q=>q.allowed).length;
+ const eligible=options(g,seat.id,job),free=eligible.filter(q=>q.allowed).length;
+ const list=choices59(eligible.slice(),s).sort((a,b)=>Number(!!b.allowed)-Number(!!a.allowed)||Number(!!a.swap)-Number(!!b.swap)||compare59(a,b));
  const d=sheet(s,u,'Vaihda sankarikortti',seat.name+'  /  '+duties[job]+'   ·   '+free+' valittavissa');
  const {per,slots}=grid43(d.w,d.h),pages=Math.max(1,Math.ceil(list.length/per));
  s.pages=pages;m.page=Math.max(0,Math.min(m.page,pages-1));
  const start=m.page*per;
  for(const [j,q] of list.slice(start,start+per).entries()){
   const r=slots[j],x=d.x+r.x,y=d.y+r.y,mx=x+r.w/2,h=leaders[q.id];
+  if(q.blocked){unavailableCard59(u,q.blocked,x,y,r.w,r.h);continue}
   const short=r.h<200,hot=inBox(s,x,y,r.w,r.h);
   plate(x,y,r.w,r.h,hot?1:q.allowed?2:0);
   const cw=Math.min(r.w*.90,(r.h-(short?45:72))/aspect),ch=cw*aspect,top=y+(r.h-ch-(short?37:60))/2;

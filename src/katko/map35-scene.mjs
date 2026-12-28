@@ -43,7 +43,22 @@ export function landscape(){
   if(i< -32||i>=31||j< -32||j>=31)return false;
   return (data[k]*(1-u)+data[k+1]*u)*(1-v)+(data[k+64]*(1-u)+data[k+65]*u)*v>255*.94;
  }
- function updateGrass(stems){
+ const meadows=[],stems=[];
+ let grassView,clearMeadow;
+ function updateGrass(view,yaw,pitch,rw,rh,shift){
+  // Keep a two-unit pan reserve and a quarter unit for blade height,
+  // wind and the rider's push. Only the meadow stream is clipped: the
+  // chart, terrain, ray targets and projected props stay resident.
+  const {x,y}=view,old=grassView;
+  if(old&&old.yaw===yaw&&old.pitch===pitch&&old.rw===rw&&old.rh===rh&&old.shift===shift&&
+     (x-old.x)**2+(y-old.y)**2<=4)return;
+  grassView={x,y,yaw,pitch,rw,rh,shift};stems.length=0;
+  const cx=Math.cos(yaw),sx=Math.sin(yaw),cy=Math.cos(pitch),sy=Math.sin(pitch);
+  for(const meadow of meadows)for(const p of meadow){
+   const dx=p[0]-x,dz=p[2]-y;
+   if(Math.abs(dx*cx-dz*sx)>rw+2.25||Math.abs((p[1]-.35)*cy-(dx*sx+dz*cx)*sy-shift)>rh+2.25)continue;
+   if(clearMeadow(p[0],p[2]))stems.push(p);
+  }
   if(!stems.length){if(grass)grass.visible=false;return}
   // Retain the material (and the driver's compiled program) even on growth.
   if(!grass||stems.length>grass.instanceMatrix.count){
@@ -58,10 +73,12 @@ export function landscape(){
   for(let i=0;i<stems.length;i++){
    const [x,h,y,v]=stems[i],s=.41+v*.78,a=Math.cos(v*6.28)*s,b=Math.sin(v*6.28)*s,k=i*16;
    m[k]=m[k+10]=a;m[k+2]=-b;m[k+8]=b;m[k+5]=s;
-   m[k+12]=x;m[k+13]=h-.009;m[k+14]=y;
+   m[k+12]=x-ox;m[k+13]=h-.009;m[k+14]=y-oy;
    grass.setColorAt(i,color.setHex(v>.993?0xb5a6bf:v>.89?0xacaf60:v<.33?0x52713f:0x829c49));
   }
-  grass.instanceMatrix.needsUpdate=grass.instanceColor.needsUpdate=true;
+  for(const attr of [grass.instanceMatrix,grass.instanceColor]){
+   attr.clearUpdateRanges();attr.addUpdateRange(0,stems.length*attr.itemSize);attr.needsUpdate=true;
+  }
   // The resident meadow spans the camera; don't recompute thousands of
   // instance bounds on every new strip of revealed ground.
   grass.frustumCulled=false;
@@ -69,13 +86,13 @@ export function landscape(){
  function refresh(g,x,y,r){
   origin.value.set(x%4096,y%4096);
   chart.needsUpdate=true;
-  const {points,roads,invaders}=chartScene(g,x,y,r+5,roadCache),stems=[],flora=[];
+  const {points,roads,invaders}=chartScene(g,x,y,r+5,roadCache),flora=[];
   puddles=surface.userData.paintFields(g,x,y,roads,data);
   const roadCells=new Set();for(const line of roads)for(const [a,b] of line){
    const i=Math.round((a-x)*5),j=Math.round((b-y)*5);for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++)roadCells.add(i+dx+512*(j+dy));
   }
   const clear=(a,b)=>revealed(a-x,b-y)&&!roadCells.has(Math.round((a-x)*5)+512*Math.round((b-y)*5));
-  floors.clear();
+  floors.clear();meadows.length=0;grassView=null;clearMeadow=clear;
   for(const tile of cache.window(g,x,y,r,'high',data)){
    clipSurvey(tile,data,tile.x-x,tile.y-y,span);
    const mesh=tile.mesh??=new T.Mesh(tile.geometry,surface);mesh.position.set(tile.x-x,0,tile.y-y);floors.add(mesh);
@@ -85,9 +102,8 @@ export function landscape(){
     if(g.nav37){if(revealed(q.x-x,q.y-y))flora.push(q);continue}
     if(clear(q.x,q.y)&&!points.some(a=>(q.x-a.x)**2+(q.y-a.y)**2<(a.kind==='castle'?2.9:a.kind==='fort'?1.85:.68)))flora.push(q);
    }
-   for(const [a,h,b,z] of tile.meadow)if(clear(a,b))stems.push([a-x,h,b-y,z]);
+   meadows.push(tile.meadow);
   }
-  updateGrass(stems);
   local={points,roads,invaders,flora};
  }
  function draw(c,g,walk,view,opts,w,h,zoom,t,weather,rx,ry){
@@ -104,14 +120,15 @@ export function landscape(){
   else if(mobile!==sightKey)local.invaders=partiesInView(g,x,y,r+5);
   sightKey=mobile;
   const cameraKey=[view.x,view.y,yaw,pitch,w,h,zoom,opts.headroom,g.level?.castle,g.walls,JSON.stringify(g.strongholds43)].join(':');
-  if(cameraKey!==projectionKey||projection?.points!==local.points){
-   projectionKey=cameraKey;projection={points:local.points};
-  }
-  const sx=view.x-x,sz=view.y-y;
   // Leave headroom for the upper HUD. Project and ray-pick in the same frustum.
   const shift=opts.headroom?Math.min(.24*rh,96/zoom):0;
-  Object.assign(cam,{left:-rw,right:rw,top:rh+shift,bottom:-rh+shift});cam.updateProjectionMatrix();
-  cam.position.set(sx+48*Math.sin(yaw)*Math.cos(pitch),.35+48*Math.sin(pitch),sz+48*Math.cos(yaw)*Math.cos(pitch));cam.lookAt(sx,.35,sz);
+  if(cameraKey!==projectionKey||projection?.points!==local.points){
+   projectionKey=cameraKey;projection={points:local.points};
+   const sx=view.x-x,sz=view.y-y;
+   Object.assign(cam,{left:-rw,right:rw,top:rh+shift,bottom:-rh+shift});cam.updateProjectionMatrix();
+   cam.position.set(sx+48*Math.sin(yaw)*Math.cos(pitch),.35+48*Math.sin(pitch),sz+48*Math.cos(yaw)*Math.cos(pitch));cam.lookAt(sx,.35,sz);
+   updateGrass(view,yaw,pitch,rw,rh,shift);
+  }
   weather=opts.liveWeather??weather;
   const state=climate(t,weather,walk,rx,ry,g.seed,x,y,g.devWeather);
   surface.userData.prints.value=state.prints;

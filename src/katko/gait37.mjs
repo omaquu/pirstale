@@ -11,6 +11,7 @@ import {
   LinearMipmapLinearFilter,
 } from 'three';
 import {mounted51} from './horse51.mjs';
+import {fly63} from './dragon63.mjs';
 // One continuous inverse skin deformation, not independently translated strips.
 // Local foot centres correspond to the existing eight ride images in each livery.
 const feet = [
@@ -22,6 +23,11 @@ const feet = [
   [0.14, 0.42, 0.67, 0.67],
   [0.42, 0.42, 0.6, 0.6],
   [0.33, 0.33, 0.58, 0.86],
+];
+// Hoof centres of the separate saddle paintings, in the composited frame.
+const paintedFeet = [
+  [.17,.39,.66,.85],[.18,.42,.55,.80],[.43,.43,.57,.57],[.20,.45,.58,.82],
+  [.15,.34,.61,.83],[.11,.36,.53,.73],[.42,.42,.60,.60],[.27,.47,.64,.89],
 ];
 const fragmentShader = `
 varying vec2 v;
@@ -55,7 +61,7 @@ function makePainter() {
   const canvas = renderer.domElement,
     scene = new Scene(),
     camera = new OrthographicCamera(-1, 1, 1, -1, 0, 2);
-  const cache = new WeakMap(),
+  const cache = new Map(),
     uniforms = Object.fromEntries(
       ['skin', 'anchors', 'beat', 'amount', 'clock', 'wind', 'dir', 'lift'].map((k) => [k, { value: 0 }]),
     );
@@ -75,10 +81,15 @@ function makePainter() {
       tex.magFilter = LinearFilter;
       tex.minFilter = LinearMipmapLinearFilter;
       tex.needsUpdate = true;
+      if (cache.size>=24) {
+        const oldest=cache.keys().next().value;
+        cache.get(oldest).dispose();
+        cache.delete(oldest);
+      }
       cache.set(im, tex);
     }
     uniforms.skin.value = tex;
-    uniforms.anchors.value.fromArray(feet[dir]);
+    uniforms.anchors.value.fromArray((im.steed64 ? paintedFeet : feet)[dir]);
     uniforms.dir.value = dir;
     uniforms.beat.value = (motion?.phase || 0) * Math.PI * 2 * 1.3;
     uniforms.amount.value = motion ? (motion.weight ?? 1) : 0;
@@ -92,8 +103,9 @@ function makePainter() {
     return uniforms.lift.value;
   };
 }
-export function horse(c, im, h, time, motion, wind, dir, sun, owner, people, flag51) {
+export function horse(c, im, h, time, motion, wind, dir, sun, owner, people, flag51, hour, dragon=false) {
   mounted51(c, im, h, time, wind, dir, sun, owner, people, flag51, (pose, size) => {
+    if(dragon)return fly63(pose, im, size, time, dir);
     // Stationary patrols need no separate gait draw or GPU context switch.
     if (owner !== 'player') {
       const w = size * im.width / im.height;
@@ -102,5 +114,5 @@ export function horse(c, im, h, time, motion, wind, dir, sun, owner, people, fla
     }
     painter ??= makePainter();
     return painter(pose, im, size, time, motion, wind, dir);
-  });
+  },hour);
 }

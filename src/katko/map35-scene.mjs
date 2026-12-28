@@ -10,6 +10,7 @@ import {workItems44} from './village44.mjs';
 import {works44} from './map39-sites.mjs';
 import {propPass} from './wet37-props.mjs';
 import {climate} from './traces.mjs';
+import {mount63} from './mount63.mjs';
 
 // A repeating hand-tinted cloud field under the translucent edge of the chart.
 export function fog(){
@@ -130,9 +131,10 @@ export function landscape(){
    updateGrass(view,yaw,pitch,rw,rh,shift);
   }
   weather=opts.liveWeather??weather;
-  const state=climate(t,weather,walk,rx,ry,g.seed,x,y,g.devWeather);
+  const grounded=walk && mount63(g).dragon ? null : walk;
+  const state=climate(t,weather,grounded,rx,ry,g.seed,x,y,g.devWeather);
   surface.userData.prints.value=state.prints;
-  surface.userData.step.value=walk?.phase??-1;
+  surface.userData.step.value=grounded?.phase??-1;
   time.value=t;wet.value=weather==='rain'?1:weather==='sleet'?.72:0;
   const day=light.update(opts,wet.value);
   surface.wireframe=!!opts.wire;

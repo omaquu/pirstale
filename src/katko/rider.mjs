@@ -1,6 +1,8 @@
 import { adjacent37 } from './nav37.mjs';
 import { mountHeight, separateMount } from './perf38-marks.mjs';
 import { horse } from './gait37.mjs';
+import { mount63 } from './mount63.mjs';
+import { dress63 } from './portrait63.mjs';
 import { paintMount } from './occlusion59.mjs';
 import { art, mapRides, dim } from './relief.mjs';
 import { coords, height } from './land.mjs';
@@ -64,13 +66,16 @@ export function riders(c, g, team, walk, project, zoom, time, wind = 1, hits = [
     const angle = aim ? Math.atan2(approach.y-Y,approach.x+(approach.im.gate??0)*approach.w-X) : Math.atan2(v-y,u-x);
     const dir = (8 + Math.round(angle * 4 / Math.PI)) % 8;
     const step = motion ? (motion.phase * 1.3) % 1 : -1;
-    // The mounted atlas has three cloak colours, not one row per physical Hero.
+    const look=mount63(g,index);
     paintMount(c, hits, X, Y, size, project.sunOffset, time, wind, ctx => {
       if (sea) sail(ctx, size, time, skin, dir);
-      else horse(ctx, mapRides[`ride${skin}_${dir}`], size, time, motion, wind, dir,
-        project.sunOffset, 'player', g.people, g.strategy46?.flag51);
+      else {
+        const im=look.id?dress63(mapRides[`ride0_${dir}`],dir,look):mapRides[`ride${skin}_${dir}`];
+        horse(ctx, im, size, time, motion, wind, dir,
+          project.sunOffset, 'player', g.people, g.strategy46?.flag51, project.hour63, look.dragon);
+      }
     });
-    mounted.push({ index, dir, sea, step, x: X, y: Y, size });
+    mounted.push({ index, dir, sea, dragon: !sea && look.dragon, step, x: X, y: Y, size });
   }
   return mounted;
 }

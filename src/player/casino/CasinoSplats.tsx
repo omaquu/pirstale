@@ -147,13 +147,14 @@ export type SlotMachineProps = {
   holds: boolean[]
   /** The tuplaus reel spins while a gamble is resolved, then shows its face. */
   doubling?: boolean
+  onReelsStopped?: () => void
   doubleReel?: DoubleReelFace
   result?: { prize: string; goldWon?: number; at: number }
   shape: SplatShapeMode
 }
 
 /** The Casino's Onnenpotti: three fruit reels, the tuplaus reel, lever and lights. Controls are separate. */
-export function SplatSlotMachine({ symbols, spinning, holds, doubling = false, doubleReel, result, shape }: SlotMachineProps) {
+export function SplatSlotMachine({ symbols, spinning, holds, doubling = false, onReelsStopped, doubleReel, result, shape }: SlotMachineProps) {
   const objs = useCloud(getCasinoMachineCloud)
   const reels = useRef([0, 1, 2, 3].map(index => ({
     pos: index < 3 ? symbolIndex(symbols[index] ?? 'cherry') : doubleIndex(doubleReel ?? 'miss', 0),
@@ -257,6 +258,7 @@ export function SplatSlotMachine({ symbols, spinning, holds, doubling = false, d
       sign: rainbow > 0 ? 1.2 + 0.4 * Math.sin(t * 16) : 1,
       sad: !moving && result?.prize === 'loss' && age < 1.6 ? 0.25 * (1 - age / 1.6) : 0,
     })
+    if (!moving) onReelsStopped?.()
     if (moving || state.pull > 0.01 || glow > 0) invalidate()
   })
 

@@ -1,5 +1,14 @@
+import {image} from './ink35.mjs';
+
 // Brass cartouches for the fortification handbook, in logical 64-pixel space.
 export function armsArt49(c,cx,cy,d,key){
+  // Original GPT Image 2 catapult, matted and padded to a 384 px WebP.
+  // Retain the engraved symbol during decode and for legacy offline packs.
+  const print=key==='engine49' && typeof ART!=='undefined' && image('catapult62');
+  if(print){
+    c.save();c.imageSmoothingEnabled=true;c.imageSmoothingQuality='low';
+    c.drawImage(print,cx-d/2,cy-d/2,d,d);c.restore();return;
+  }
   c.save();c.translate(cx,cy);c.scale(d/64,d/64);c.translate(-32,-32);
   const outline='#22141c',brass='#edc072';
   const polygon=(points,fill,edge=outline,w=1.6)=>{

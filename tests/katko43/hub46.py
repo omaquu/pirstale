@@ -137,7 +137,24 @@ with tempfile.TemporaryDirectory(dir=shots) as dbpath:
             click('Muurit');click('Rakenna paalumuuri');assert f.evaluate('read35().g.construction.some(j=>j.k==="walls")')
             click('Muurit');shot('tyomaa');q.keyboard.press('Escape');q.wait_for_timeout(350)
             click('Retkikartta');f.wait_for_function('!!read35().stats',timeout=15000);q.mouse.move(310,370);q.wait_for_timeout(1300);shot('kartta')
-            start=f.evaluate('[read35().g.at,read35().g.ap]');edit(True);move('sidebar',-120,0);move('stocks',86,96);edit(False)
+            # Collapsing the pane used to throw on a zero-height side rail,
+            # leaving weather running but all subsequent HUD paints dead.
+            q.set_viewport_size(dict(width=767,height=80));q.wait_for_timeout(600)
+            q.set_viewport_size(dict(width=1440,height=900));q.wait_for_timeout(600)
+            assert not issues and 'Kaupunki' in labels() and 'Varasto' in labels(),(issues,labels())
+            start=f.evaluate('[read35().g.at,read35().g.ap]')
+            y=f.frame_element().bounding_box()['y']+340
+            q.mouse.move(670,y);f.wait_for_function('!!read35().hover63?.id',timeout=4500)
+            q.mouse.move(800,y);f.wait_for_function('read35().hover63?.x===800',timeout=4500)
+            q.mouse.move(55,y-310);f.wait_for_function('!read35().hover63',timeout=4500)
+            assert start==f.evaluate('[read35().g.at,read35().g.ap]')
+            for _ in range(3):
+                q.mouse.move(260,y);q.mouse.down();q.mouse.move(1040,y,steps=6);q.mouse.up()
+            q.wait_for_timeout(500)
+            assert f.evaluate('read35().stats.chartVisible63'), 'The whole map was lost in fog'
+            click('Keskitä retkeläiseen')
+            assert start==f.evaluate('[read35().g.at,read35().g.ap]')
+            edit(True);move('sidebar',-120,0);move('stocks',86,96);edit(False)
             rail=panel('sidebar');assert not panel('mapNav')
             for name in ['Kaupunki','Retkikartta']:
                 x,y=f.evaluate('n=>read35().areas.find(a=>a[0]===n).slice(1)',name)

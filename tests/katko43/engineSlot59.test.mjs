@@ -27,6 +27,7 @@ test('Oma varustus kummallekin fyysiselle kortille, sama reservi ja lukittu teht
   let g=start();g.heroIds42=['A','B'];
   const guard=commander49(g,g.gate),scout=commander49(g),castle=g.home,seat='guard:'+castle;
   assert.equal(enginePlan49(g,g.gate).id,guard);
+  g.strategy46.wings[0].level=1;
   g.stock.gold=g.stock.ore=1000;
   for(const [id,b] of [[guard,seat],[scout,castle]]){
     for(let i=0;i<2;i++){
@@ -134,7 +135,10 @@ test('Siirretty varustepaikka: osto, kuormaus, purku ja vanhentunut painike',()=
     const area=hit(label),p=s.layout53.panels[0],r=v.rows[j].engine59;
     assert.equal(area.x,r.x*p.scale+p.dx);assert.equal(area.y,r.y*p.scale+p.dy);
     assert.equal(area.w,r.w*p.scale);
-    area.fn();hit('Osta').fn();hit('Kuormaa').fn();hit('Pura').fn();
+    g.strategy46.wings[0].level=0;
+    area.fn();assert.ok(!hit('Osta'));assert.equal(sent.length,j*3);
+    g.strategy46.wings[0].level=1;
+    hit('Osta').fn();hit('Kuormaa').fn();hit('Pura').fn();
     assert.equal(sent.at(-1)[1],commander49(g,j?g.leader:g.gate));
   }
   const stale=hit('Kuormaa');order(g,'swap43',g.home);stale.fn();assert.equal(sent.length,6);

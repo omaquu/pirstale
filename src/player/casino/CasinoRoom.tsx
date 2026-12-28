@@ -66,8 +66,9 @@ function CasinoGames({ game, number }: { game: CasinoGame; number?: number }) {
   const atWheel = station === 'wheel'
   return <>
     <CasinoStation {...CASINO_STATIONS.machine} active={atMachine} onPick={() => select('machine')}>
-      <SplatSlotMachine symbols={symbols} spinning={spinning} holds={game.holds ?? [false, false, false]}
-        doubling={game.doubling} doubleReel={game.doubleReel} result={game.result} shape={shape} />
+      <SplatSlotMachine symbols={symbols} spinning={spinning && !game.onReelsStopped} holds={game.holds ?? [false, false, false]}
+        doubling={game.doubling && !game.onReelsStopped} onReelsStopped={game.onReelsStopped}
+        doubleReel={game.doubleReel} result={game.result} shape={shape} />
     </CasinoStation>
     <CasinoStation {...CASINO_STATIONS.roulette} active={atRoulette} onPick={() => select('roulette')}>
       <SplatRouletteTable number={number} rolling={rolling} onSpin={atRoulette ? spinRoulette : undefined} shape={shape} />

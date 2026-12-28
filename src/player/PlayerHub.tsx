@@ -142,7 +142,17 @@ export default function PlayerHub() {
   const extension = isTwitchExtension()
   const useV2Ui = !extension
   const [ready, setReady] = useState(() => !extension || !!getTwitchAuth())
-  const [state, setState] = useState<PlayerState>()
+  const [liveState, setState] = useState<PlayerState>()
+  // Keep accepting profile updates behind the same view for the header, coin tray,
+  // inventory badges and machine. A receipt supplies targets, not a reveal time.
+  const [reelPlay, setReelPlay] = useState<{
+    kind: 'spin' | 'double'
+    before: PlayerState
+    holds?: boolean[]
+    onStop?: (show?: boolean) => void
+  }>()
+  const state = reelPlay?.before ?? liveState
+  const profileReads = useRef({ issued: 0, applied: 0 })
   const [table, setTable] = useState<PracticeTable>()
   const [connected, setConnected] = useState(false)
   const round = table?.round
@@ -200,12 +210,15 @@ export default function PlayerHub() {
   const tradingNow = useRef(false)
   const [retry, setRetry] = useState<(Action & { action: string }) | null>(null)
   const [spin, setSpin] = useState<EconomyResult>()
-  const [spinning, setSpinning] = useState(false)
+  const spinning = reelPlay?.kind === 'spin'
   const [holds, setHolds] = useState([false, false, false])
-  // The reels locked for the pull in progress: they stay still and lit while the others spin.
-  const [spinHolds, setSpinHolds] = useState<boolean[]>()
   const [spinResult, setSpinResult] = useState<{ prize: string; goldWon?: number; at: number }>()
-  const [doubling, setDoubling] = useState(false)
+  const doubling = reelPlay?.kind === 'double'
+  // Changing stations keeps the machine mounted. Leaving the room or losing
+  // the scene removes the animation, so do not wait for a frame that cannot run.
+  useEffect(() => {
+    if (tab !== 'slots' || stageFailed || !casinoReady) reelPlay?.onStop?.(tab === 'slots')
+  }, [tab, stageFailed, casinoReady, reelPlay])
   const [doubleReel, setDoubleReel] = useState<'x2' | 'miss'>()
   const [clawAttempt, setClawAttempt] = useState<ClawAttemptVisual | null>(null)
   const [clawReveal, setClawReveal] = useState<{
@@ -285,8 +298,10 @@ export default function PlayerHub() {
   const refresh = useCallback(async (signal?: AbortSignal) => {
     if (!ready || appearanceWrite.current.pending) return
     const version = appearanceWrite.current.version
+    const read = ++profileReads.current.issued
     const data = await readPlayerState(signal)
-    if (!signal?.aborted && appearanceWrite.current.version === version) {
+    if (!signal?.aborted && appearanceWrite.current.version === version && read > profileReads.current.applied) {
+      profileReads.current.applied = read
       setState(data)
       setMessage((cur) => cur === CONNECTION_ERROR_MSG ? '' : cur)
     }
@@ -337,6 +352,7 @@ export default function PlayerHub() {
     const nowMs = Date.now()
     if (bgAutoJoinRef.current.busy || nowMs - bgAutoJoinRef.current.lastAt < 4000) return
     bgAutoJoinRef.current = { busy: true, lastAt: nowMs }
+    const read = ++profileReads.current.issued
     void workshopFetch('?join=1', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -349,7 +365,10 @@ export default function PlayerHub() {
     })
       .then((res) => (res.ok ? res.json() : null))
       .then((next) => {
-        if (next) setState((prev) => ({ ...(prev ?? {}), ...next, requestedProfile: save.profile } as PlayerState))
+        if (next && read > profileReads.current.applied) {
+          profileReads.current.applied = read
+          setState((prev) => ({ ...(prev ?? {}), ...next, requestedProfile: save.profile } as PlayerState))
+        }
       })
       .catch(() => {})
       .finally(() => { bgAutoJoinRef.current.busy = false })
@@ -413,6 +432,7 @@ export default function PlayerHub() {
     const response = await workshopFetch(query, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ...payload, profile: save.profile }),
+      signal: payload.kind === 'spin' || payload.kind === 'double' ? AbortSignal.timeout(15000) : undefined,
     })
     if (!response.ok) throw new Error(String(response.status))
     return await response.json() as PlayerState
@@ -459,22 +479,55 @@ export default function PlayerHub() {
   }
 
   async function trade(action: Action & { action?: string }) {
-    if (tradingNow.current) return
+    if (tradingNow.current || !state) return
     tradingNow.current = true
     const request = { ...action, action: action.action ?? crypto.randomUUID() }
     setBusy(true)
-    const isSpin = action.kind === 'spin'
-    const isRoulette = action.kind === 'roulette'
-    const isDouble = action.kind === 'double'
-    if (isSpin) setSpinning(true)
-    if (isDouble) setDoubling(true)
+    const { kind } = action
+    const isSpin = kind === 'spin'
+    const isRoulette = kind === 'roulette'
+    const isDouble = kind === 'double'
+    const reel = isSpin || isDouble ? { kind, before: state, holds: action.hold } : undefined
+    if (reel) {
+      setMessage('')
+      setSpinResult(undefined)
+      setReelPlay(reel)
+    }
     if (isRoulette) setRolling(true)
     try {
-      const pause = (isSpin || isRoulette || isDouble) && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      const pause = (reel || isRoulette) && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
         ? new Promise<void>((resolve) => window.setTimeout(resolve, isRoulette ? 950 : 1250))
         : undefined
-      const [next] = await Promise.all([send('?economy=1', request), pause])
-      setState((previous) => ({ ...previous, ...next, ...(next.active === null ? { ownDraft: undefined, ownCondition: undefined } : {}) }))
+      let announce = true
+      let next: PlayerState
+      try {
+        next = await send('?economy=1', request)
+        if (reel) {
+          if (!Number.isFinite(next.gold) || next.economyResult?.kind !== kind || (isDouble && !next.economyResult.reel)) {
+            throw new Error('Missing reel receipt')
+          }
+          // Reads started before the receipt must not overwrite it after landing.
+          profileReads.current.applied = profileReads.current.issued
+        } else await pause
+        setState((previous) => ({ ...previous, ...next, ...(next.active === null ? { ownDraft: undefined, ownCondition: undefined } : {}) }))
+        if (reel) {
+          await pause
+          if (isSpin) setSpin(next.economyResult)
+          setDoubleReel(isDouble ? next.economyResult?.reel : undefined)
+        }
+      } catch (error) {
+        // A dropped reply may already have committed. Resync under the cover of the moving drums.
+        if (reel) void refresh().catch(() => {})
+        throw error
+      } finally {
+        // Even a rejected request can have moving reels. Each pull gets its own
+        // one-shot resolver, so an old frame can never finish the next pull.
+        if (reel) {
+          announce = await new Promise<boolean>(resolve => {
+            setReelPlay({ ...reel, onStop: (show = true) => resolve(show) })
+          })
+        }
+      }
       setRetry(null)
       window.dispatchEvent(new Event('pirstale:inventory'))
       if (next.economyResult) {
@@ -521,17 +574,14 @@ export default function PlayerHub() {
           setWheelSpin(spinVis)
           window.setTimeout(() => setMessage(resultText(next.economyResult!)), 4600)
           window.setTimeout(() => setWheelSpin(cur => cur?.id === spinVis.id ? null : cur), 7600)
-        } else {
+        } else if (announce) {
           setMessage(resultText(next.economyResult))
         }
         if (action.kind === 'spin') {
-          setSpin(next.economyResult)
           setHolds([false, false, false])
           setSpinResult({ prize: next.economyResult.prize ?? 'loss', goldWon: next.economyResult.goldWon, at: performance.now() })
-          setDoubleReel(undefined)
         }
         if (isDouble) {
-          setDoubleReel(next.economyResult.reel)
           setSpinResult({ prize: next.economyResult.won ? 'gold' : 'loss', at: performance.now() })
         }
         if (isRoulette) {
@@ -554,8 +604,7 @@ export default function PlayerHub() {
     } finally {
       tradingNow.current = false
       setBusy(false)
-      if (isSpin) setSpinning(false)
-      if (isDouble) setDoubling(false)
+      if (reel) setReelPlay(undefined)
       if (isRoulette) setRolling(false)
     }
   }
@@ -566,7 +615,7 @@ export default function PlayerHub() {
   const reels = spin?.symbols ?? state?.slotHold?.symbols ?? (legacySymbol ? Array<SlotSymbol>(3).fill(legacySymbol) : initialSlotSymbols)
   // A real-machine hold: after a losing spin, lock one or two reels for the next pull.
   const canHold = !spinning && (spin ? spin.holdable === true : Boolean(state?.slotHold?.symbols))
-  const heldReels = canHold ? holds : spinning && spinHolds ? spinHolds : [false, false, false]
+  const heldReels = canHold ? holds : spinning && reelPlay.holds ? reelPlay.holds : [false, false, false]
   const holding = canHold && heldReels.some(Boolean)
   // Tuplaus: after a gold win in the Casino, stake it on the fourth reel at even odds.
   const doubleOffer = state?.slotDouble
@@ -594,13 +643,15 @@ export default function PlayerHub() {
   const spinWheel = !blocked && !wheelSpin && balance >= wheelBetCoins
     ? () => { void trade({ kind: 'wheel', betCents: Math.round(wheelBetCoins * 100) }) }
     : undefined
+  const spinDisabled = blocked || balance < 1 || (!casinoReady && !stageFailed)
   const casino: CasinoGame = {
-    station, select: setStation, symbols: reels, spinning, rolling, disabled: blocked || balance < 1,
+    station, select: setStation, symbols: reels, spinning, rolling, disabled: spinDisabled,
     spin: () => {
-      setSpinHolds(holding ? heldReels : undefined)
+      if (spinDisabled) return
       void trade(holding ? { kind: 'spin', hold: heldReels, casino: true } : { kind: 'spin', casino: true })
     },
     wagers, placeRouletteBet, spinRoulette,
+    onReelsStopped: reelPlay?.onStop,
     holds: heldReels, canHold: canHold && !blocked, toggleHold, result: spinResult,
     canDouble: canDouble && !blocked, doubleStake, doubling, doubleReel,
     double: () => { void trade({ kind: 'double' }) },

@@ -220,6 +220,21 @@ with sync_playwright() as pw:
     page.close()
     game([[[i,3] for i in [0,1,2,3,4,5,6]],[[i] for i in [24,25,26,27,28,29,7]],[[8,2]]])
     shot('full')
+    def inspect_hud(touch):
+        ev("""()=>{const c=document.querySelector('#hud').getContext('2d');
+            const draw=c.drawImage.bind(c),text=c.fillText.bind(c);window.grain=[];window.hints=[];
+            c.drawImage=(img,...args)=>{
+              if(img.src?.endsWith('/fort42walnut.webp')){
+                const [x,y,w,h]=args.slice(-4),p=c.getTransform().transformPoint({x:x+w/2,y:y+h/2});grain.push([p.x,p.y]);
+              }return draw(img,...args)};
+            c.fillText=(label,...args)=>{if(String(label).includes('Kasarmi T1'))hints.push(label);return text(label,...args)};
+        }""")
+        before=change();click('Katapultit · Linna 0/2',touch);shot('artillery-'+str(page.viewport_size['width']))
+        assert ev('hints.length>0 && !read35().areas.some(a=>a[0].startsWith("Osta"))')
+        click('Sulje katapultit',touch);assert before==change()
+        for name in ['Tehtäväopas','Retkikartta']:
+            assert ev('([x,y])=>grain.some(([a,b])=>Math.abs(a-x)<3&&Math.abs(b-y)<3)',xy(name)),name
+    inspect_hud(False)
     assert ev('read35().areas.filter(a=>a[0]==="Päiväkirja").length===1'), 'One calendar, not two'
     assert ev('read35().nav.y>innerHeight*.6'), 'Keep the skyline free by docking navigation on the lower left'
     assert ev('read35().g.strategy46.started<=read35().g.last-604800000')
@@ -268,7 +283,7 @@ with sync_playwright() as pw:
     click('Värvää',True);assert ev('read35().menu.tab==="train41"')
     print('Landscape: touch reorder, reload, formation and recruitment links OK')
     page.close()
-    game([[],[],[[24,2]]],390,844);shot('empty')
+    game([[],[],[[24,2]]],390,844);shot('empty');inspect_hud(True)
     click('Reservi',True);click('Reservi · Keihäsmies · 2',True);click('Valitse määrä',True)
     page.touchscreen.tap(*slot('Linna',6));page.wait_for_timeout(180)
     click('−',True);click('Siirrä',True)

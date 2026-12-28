@@ -697,9 +697,27 @@ test('Olemassa olevat varaukset ja kilpaileva myynti estävät kaksoiskäytön',
 })
 
 test('Piirityskalusto kuuluu fyysiselle retkisankarille: osto, vaihto, paluu ja kauden vaihto',async t=>{
-  const {player,db,connect}=setup(t,{strategy:true})
+  const {player,db,connect,setTime}=setup(t,{strategy:true})
   const p=await owners(player,3),[guard,scout]=p.ids
-  const s=await p.enlist(guard,scout)
+  const fresh=await p.enlist(guard,scout)
+  const rejectEarly=async state=>{
+    const home=state.g.home
+    for(const [k,id,seat] of [['catapult49',scout,home],['buy51',scout,home],['buy51',guard,'guard:'+home]]){
+      await assert.rejects(turn(p,state,k,id,seat),{status:409})
+    }
+    const actual=await p.call('sync')
+    assert.equal(actual.g.rev,state.g.rev)
+    assert.equal(actual.g.stock.gold,state.g.stock.gold)
+    assert.equal(actual.g.stock.ore,state.g.stock.ore)
+    assert.equal(actual.g.strategy46.reserve51??0,0)
+    assert.deepEqual(actual.g.strategy46.catapults??[],[])
+  }
+  await rejectEarly(fresh)
+  const work=await turn(p,fresh,'build46',0,1)
+  setTime(work.g.strategy46.wings[0].end-1)
+  await rejectEarly(work)
+  setTime(work.g.strategy46.wings[0].end)
+  const s=await p.call('sync')
   const buy=(state,id=scout)=>turn(p,state,'catapult49',id,state.g.home)
   await assert.rejects(buy(s,guard))
   const equipped=await buy(s)

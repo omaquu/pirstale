@@ -1,3 +1,4 @@
+import {barracks46} from './weekly46.mjs';
 import {fallen51} from './revival51-state.mjs';
 import {turnOrder38} from './combat.mjs';
 import {deploySiege39} from './siege39.mjs';
@@ -22,7 +23,11 @@ export function enginePlan49(g,i=g.leader){
     fallen51(g,i)||fallen51(g,g.leader)?'Värvää sankari Majatalossa':
     g.battle||g.pending.some(t=>t.at===castle||t.hero===i)?'Hoida puolustus ensin':
     !guard&&!atGate(g,g,castle)?'Palaa oman linnan portille':'';
-  const buy=lock||(!can(g,price49)?'Tarvikkeita puuttuu':'');
+  // One purchase gate for both seats and the old direct equip command.
+  // Previously purchased engines may still be loaded and returned.
+  const barracks=barracks46(g);
+  const requires=barracks?.level>=1?'':barracks?.end?'Kasarmi T1 rakenteilla':'Rakenna Kasarmi T1';
+  const buy=lock||requires||(!can(g,price49)?'Tarvikkeita puuttuu':'');
   const load=lock||(loaded>=2?'Molemmat paikat täynnä':!reserve?'Reservissä ei ole katapultteja':'');
   const unload=lock||(!loaded?'Ei katapultteja mukana':'');
   return {id,castle,seat,loaded,reserve,buy,load,unload,owned:loaded>0,reason:loaded?'Katapultti mukana':buy};

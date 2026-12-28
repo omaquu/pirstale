@@ -1,7 +1,8 @@
 import {enginePlan49,guardShot59,price49} from './artillery49.mjs';
 import {armsArt49} from './armsArt49.mjs';
-import {bind,center,mid,over,plate,metal,gradient} from './table42.mjs';
-import {gold,light,mint,mute} from './ink35.mjs';
+import {bind,center,mid,over} from './table42.mjs';
+import {gold,light,mute} from './ink35.mjs';
+import {inlay62} from './inlay62.mjs';
 import {offset53} from './layout53.mjs';
 
 // Resolve both the physical card and its duty again at click time. No troop
@@ -20,9 +21,11 @@ function controls(s,u,v,j,plan,title){
   const h=Math.min(79,Math.max(52,Math.max(above,below)-6)),w=Math.min(v.W-8,426);
   const y=above>=below?v.previewBottom-h-3:v.H+3,x=v.W-w-4;
   const r={x,y,w,h},close=()=>{s.engine59=null;s.focus=-1};
-  plate(c,r,gradient(c,y,h,'#552a2b','#1d0d16'),metal(c,y,h));
+  inlay62(c,r,false,'wine');
   bind(u,r,'',()=>{});
-  txt(`${title} · Reservissä ${plan.reserve}`,x+9,y+h*.21,15,gold,'left',w-49,true);
+  const size=Math.min(h*.4,33);
+  armsArt49(c,x+size*.5+6,y+h*.21,size,'engine49');
+  txt(`${title} · Reservissä ${plan.reserve}`,x+size+10,y+h*.21,15,gold,'left',w-51-size,true);
   const cancel={x:x+w-34,y,w:34,h:h*.42};
   txt('×',center(cancel),mid(cancel),21,light,'center');bind(u,cancel,'Sulje katapultit',close);
   const actions=[['buy',`Osta · ${price49.gold} kuparia, ${price49.ore} malmia`,.48],['load','Kuormaa',.28],['unload','Pura',.24]];
@@ -30,8 +33,9 @@ function controls(s,u,v,j,plan,title){
   for(const [op,label,fraction] of actions){
     const width=(w-6)*fraction,button={x:left+1,y:y+h*.42,w:width-2,h:h*.58-4};
     const hot=over(s,button),lock=plan[op];left+=width;
-    plate(c,button,lock?'#241318':hot?'#854339':'#583034',lock?'#795644':gold,3);
-    txt(label,center(button),mid(button),14,lock?mute:light,'center',button.w-6,true);
+    const blockedBuy=op==='buy'&&lock;
+    inlay62(c,button,hot&&!lock,lock?'dim':op==='buy'?'wine':'wood');
+    txt(blockedBuy?lock:label,center(button),mid(button),14,blockedBuy?gold:lock?mute:light,'center',button.w-9,true);
     if(hot)s.tip=lock||label;
     if(!lock)bind(u,button,label,()=>{
       const fresh=current(s,j);
@@ -49,11 +53,11 @@ export function engineSlot59(s,u,v,list){
     const r=row.engine59,i=j?s.g.leader:list.post.guard;
     if(!r||row.hidden||i==null)continue;
     const plan=enginePlan49(s.g,i),title=`Katapultit · ${j?'Retki':'Linna'} ${plan.loaded}/2`;
-    const selected=same(s.engine59,plan),hot=over(s,r),color=j?mint:gold;
+    const selected=same(s.engine59,plan),hot=over(s,r);
     const d=Math.min(r.w-4,r.h*.67,60);
     c.save();
-    plate(c,{x:r.x+1.5,y:r.y+1.5,w:r.w-3,h:r.h-3},gradient(c,r.y,r.h,hot||selected?'#894531':'#452725','#190d15'),hot?light:color,3);
-    if(!plan.loaded&&!hot)c.globalAlpha=.6;
+    inlay62(c,r,hot||selected,j?'pine':'wood');
+    if(!plan.loaded&&!hot)c.globalAlpha=.78;
     armsArt49(c,center(r),r.y+r.h*.37,d,'engine49');
     c.restore();
     txt(`${plan.loaded}/2`,center(r),r.y+r.h*.82,Math.min(18,r.h*.29),light,'center',r.w-3,true);

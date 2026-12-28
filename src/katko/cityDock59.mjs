@@ -2,9 +2,10 @@ import {routeRail52} from './routeRail52.mjs';
 import {offset53,panel53} from './layout53.mjs';
 import {questMark59,openQuest59} from './questGuide59.mjs';
 import {chaptersFor} from './chronicle40.mjs';
-import {icon,rule} from './ornament36.mjs';
+import {rule} from './ornament36.mjs';
 import {gold,mint,light} from './ink35.mjs';
-import {bind,gradient,metal,plate,over,mid} from './table42.mjs';
+import {inlay62,seal62,woodenAction62} from './inlay62.mjs';
+import {bind,over,mid} from './table42.mjs';
 import {logFrame} from './chrome38.mjs';
 import {directions52} from './wayfinder52.mjs';
 
@@ -14,7 +15,7 @@ function quest(s,u,r){
   const color=ready?'#8ff5a9':'#ffce48',d=Math.min(h*.36,w*.135,27),cx=x+d+8;
   const name=chaptersFor(s.g)[s.g.chronicle?.next]?.name;
   const hot=over(s,r);
-  plate(c,r,gradient(c,y,h,ready?'#295344':hot?'#854721':'#693416',ready?'#0c2726':'#2e1110'),metal(c,y,h),5);
+  inlay62(c,r,hot,ready?'pine':'wine');
   c.save();
   const pulse=(s.reduce||!state||ready) ? .5 : (1+Math.sin(performance.now()*.004))*.5;
   c.shadowBlur=6+10*pulse;c.shadowColor=color;c.fillStyle='#231419';c.strokeStyle=color;c.lineWidth=1.5;
@@ -36,8 +37,8 @@ function links(s,u,r){
     const width=half==null?w:w/2,px=x+(half||0)*width,py=y+i*cell,cy=py+cell/2;
     const b={x:px,y:py,w:width,h:cell-1},hot=over(s,b),map=label==='Retkikartta';
     const size=Math.min(cell*.56,22),cut=width>=115;
-    plate(c,b,gradient(c,py,cell,hot?'#884d26':map?'#3b5f58':'#42232a',map?'#132728':'#1c1015'),hot?gold:'#987041',3);
-    if(cut)icon(c,symbol,px+size*.75+3,cy,size,map?mint:gold);
+    inlay62(c,b,hot,map?'pine':'wood');
+    if(cut)seal62(c,symbol,px+size*.75+3,cy,size*1.22,map?mint:gold);
     txt(caption,px+(cut?size+12:width/2),cy,Math.min(17,cell*.46,width*.17),map?mint:light,cut?'left':'center',width-(cut?size+16:6),true);
     bind(u,b,label,run);
   }
@@ -62,7 +63,7 @@ export function dock59(s,u){
   const fold=phone&&!s.fold40&&!s.exchange40&&!s.amount59;
   panel53(s,u,'guide','Tehtävät',fold?{...guide,h:81}:guide,()=>{
     quest(s,u,guide);
-    if(fold)u.button(p.x,p.y+42,p.w,39,'Piilota joukot',()=>{
+    if(fold)woodenAction62(s,u,{x:p.x,y:p.y+42,w:p.w,h:39},'Piilota joukot',()=>{
       s.fold40=true;s.engine59=s.exchange40=null;s.mx=s.my=-500;
     });
   });
@@ -80,7 +81,8 @@ export function feed59(s,u){
   const h=expand?44+22*Math.max(1,events.length):34,x=W-w-10,y=!s.deck43?.dock59?(s.nav38?.y??6)+(s.nav38?.h??76)+5:10;
   const r={x,y,w,h};
   panel53(s,u,'cityLog','Loki',r,()=>{
-    logFrame(u,x,y,w,h);icon(c,'log',x+20,y+17,17,gold);
+    if(expand)logFrame(u,x,y,w,h);else inlay62(c,r,over(s,r));
+    seal62(c,'log',x+20,y+17,23,gold);
     txt('Loki',x+36,y+17,16,gold,'left',w-66,true);
     if(expand){
       txt('Päivä '+s.g.day,x+w-42,y+17,13,light,'right',w-130);

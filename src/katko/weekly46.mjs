@@ -24,6 +24,9 @@ const wings=[
   ['tower','Vartiotorni',4,2,DAY,210,60,6,36,9],
   ['sanctum','Pyhäkkö',5,1,2*DAY,300,90,8,60,12]
 ].map(([key,name,town,weekly,ms,gold,ore,crystal,coin,food])=>({key,name,town,weekly,ms,gold,ore,crystal,coin,food}));
+const barracksIndex=wings.findIndex(wing=>wing.key==='barracks');
+// The host settles elapsed construction before dispatching an equipment order.
+export const barracks46=g=>g.strategy46?.wings?.[barracksIndex];
 const weekAt=(s,t)=>1+Math.floor(Math.max(0,t-s.started)/WEEK);
 const nation=s=>Object.hasOwn(choices,s.people)?choices[s.people]:choices.vale;
 const unitPrice=(wing,rank)=>({gold:wing.coin*rank,food:wing.food*rank});

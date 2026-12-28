@@ -18,6 +18,11 @@ function glow(c,x,y,rx,ry,rgb,opacity){
 }
 const fire=[255,138,31],gold=[255,198,72],ice=[89,204,255];
 function disc(c,x,y,r,color){c.beginPath();c.arc(x,y,r,0,2*PI);c.fillStyle=color;c.fill()}
+function orb41(h){
+ const moon=h<6||h>=18,q=moon?((h+6)%24)/12:(h-6)/12;
+ const x=268+q*539,y=123-sin(q*PI)*72,alpha=Math.min(1,Math.max(0,Math.sin(q*PI)*6));
+ return {x,y,moon,alpha,q};
+}
 export function heavens41(c,race,t,sky){
  if(!sky||race!=='vale')return;
  const {h,night,dawn,dusk}=sky;
@@ -37,8 +42,7 @@ export function heavens41(c,race,t,sky){
  }
  c.globalAlpha=1;
  // A round orb even in a wide viewport; arc never reaches the mountain ridge.
- const moon=h<6||h>=18,q=moon?((h+6)%24)/12:(h-6)/12;
- const x=268+q*539,y=123-sin(q*PI)*72,alpha=Math.min(1,Math.max(0,Math.sin(q*PI)*6));
+ const {x,y,moon,alpha}=orb41(h);
  c.translate(x,y);const m=c.getTransform();c.scale(m.d/m.a,1);c.globalAlpha=alpha;
  const hue=moon?[159,199,255]:[255,222,141];
  glow(c,0,0,85,85,hue,.69);glow(c,0,0,33,33,hue,.84);
@@ -85,13 +89,23 @@ export function twilight41(c,boxes,g,t,sky){
  c.globalCompositeOperation='multiply';c.fillStyle=shadow;c.fillRect(0,0,w,b);
  c.globalCompositeOperation='source-over';
  c.fillStyle=`rgba(11,17,51,${night*.17})`;c.fillRect(0,0,w,b);
- c.save();c.scale(w/960,b/540);c.globalCompositeOperation='screen';
+ c.save();c.globalCompositeOperation='screen';
+ // Project the same survey as the plate, including off-centre narrow views.
+ if(boxes.market40){
+  const m=boxes.market40,sx=m.w/182;
+  c.setTransform(sx,0,0,m.h/59,m.x-369*sx,0);
+ }
+ else c.scale(w/960,b/540);
  if(race==='vale' && night>.18){
-   const q=((h+6)%24)/12;
-   if(q<1){const x=268+q*539,y=123-sin(q*PI)*72;
-    glow(c,x,y,68,63,[136,188,255],night*.51);
-    if(q>.24&&q<.92){c.save();c.translate(x,y);c.scale(b*960/(540*w),1);disc(c,0,0,13,tint([210,226,254],night*.85));c.restore()}
-   }
+  const {x,y,moon,alpha,q}=orb41(h);
+  if(moon){
+   const m=c.getTransform();
+   c.save();c.translate(x,y);c.scale(m.d/m.a,1);
+   glow(c,0,0,68,63,[136,188,255],night*.51*alpha);
+   const visible=Math.max(0,Math.min(1,(q-.18)/.06,(.98-q)/.06));
+   if(visible)disc(c,0,0,13,tint([210,226,254],night*.85*visible));
+   c.restore();
+  }
  }
  if(warm>.001){
   glow(c,dawn>dusk?190:843,171,522,185,dawn>dusk?[255,185,97]:[255,104,75],.32*warm);
@@ -101,11 +115,6 @@ export function twilight41(c,boxes,g,t,sky){
  if(race==='elf')for(let j=0;j<39;j++){
    const x=(j*337)%948+6+7*sin(j+t*.71),y=(j*73)%193+118+13*cos(j+t*.67);
    glow(c,x,y,5,6,[176,255,158],night*(.36+.29*sin(t+j)));
- }
- // Project the same survey as the plate, including off-centre narrow views.
- if(boxes.market40){
-  const m=boxes.market40,sx=m.w/182;
-  c.setTransform(sx,0,0,m.h/59,m.x-369*sx,0);
  }
  for(const [x,y,w] of homes41.slice(0,g.level.castle)){
   pool(c,x+3,y+1,w*.38,w*.11,night*.78);lantern(c,x+3,y-9,w*.27,t,night);

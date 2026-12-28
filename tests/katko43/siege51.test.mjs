@@ -6,7 +6,21 @@ import {leaders} from '../../src/katko/combat.mjs';
 import {wallsView49} from '../../src/katko/wallsView49.mjs';
 import {layout50} from '../../src/katko/battleHud50.mjs';
 
-const start=()=>create46(1800000123456,731);
+function start(){
+  const g=create46(1800000123456,731);
+  g.strategy46.wings[0].level=1;
+  return g;
+}
+test('Ostolukko ei poista jo maksettua kalustoa eikä palaa Kasarmin päivityksen aikana',()=>{
+  const g=create46(1800000123456,731);
+  g.strategy46.reserve51=1;
+  assert.match(artillery.enginePlan49(g).buy,/Rakenna Kasarmi T1/);
+  artillery.orderEngine51(g,'load51',artillery.commander49(g),g.home);
+  artillery.orderEngine51(g,'unload51',artillery.commander49(g),g.home);
+  const wing=g.strategy46.wings[0];wing.end=g.last+10000;
+  assert.match(artillery.enginePlan49(g).buy,/rakenteilla/);
+  wing.level=1;assert.equal(artillery.enginePlan49(g).buy,'');
+});
 const reload=g=>JSON.parse(JSON.stringify(g));
 const order=(g,k,id=artillery.commander49(g),castle=g.home)=>artillery.orderEngine51(g,k,id,castle);
 const plan=g=>artillery.enginePlan49(g);

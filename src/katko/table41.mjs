@@ -1,3 +1,5 @@
+import {woodenAction62,inlay62} from './inlay62.mjs';
+import {armsArt49} from './armsArt49.mjs';
 import {engineSlot59} from './engineSlot59.mjs';
 import {fallen51} from './revival51-state.mjs';
 import {commander49} from './artillery49.mjs';
@@ -93,7 +95,7 @@ function captains(s,u,v,list){
  }
  const open=s.reserveOpen43,hot=over(s,reserve);
  if(v.city46&&hot)s.tip='';
- emboss(c,reserve,hot||open);
+ if(v.city46)inlay62(c,reserve,hot||open,'wine');else emboss(c,reserve,hot||open);
  if(v.city46){
    const f=Math.min(18,reserve.h*.51),cy=mid(reserve);
    // Two brass sockets beside the reserve, clear of the fanned Hero faces.
@@ -103,8 +105,10 @@ function captains(s,u,v,list){
      const tab={...reserve,w,x:reserve.x-w-5};
      const id=commander49(g),n=g.strategy46?.catapults?.filter(k=>k===id).length??0;
      const d=Math.min(tab.h*.50,w*.117);
-     emboss(c,tab,over(s,tab));
-     txt('Katapultit',tab.x+7,cy,f,gold,'left',w-2*d-22,true);
+     inlay62(c,tab,over(s,tab));
+     const picture=w>=131?tab.h*.85:0;
+     if(picture)armsArt49(c,tab.x+picture/2+5,cy,picture,'engine49');
+     txt('Katapultit',tab.x+picture+7,cy,f,gold,'left',w-2*d-22-picture,true);
      for(let slot=0;slot<2;slot++){
        const x=tab.x+w-8-d-(1-slot)*(d+4);
        plate(c,{x,y:cy-d/2,w:d,h:d},n>slot?'#aa4425':'#130e10',metal(c,cy-d/2,d),2);
@@ -159,7 +163,10 @@ export function table41(s,u,v,list,page,pages){
  surface42(s,u,v);
  if(v.folded){
    const {x,y,w,h}=v.fold;
-   u.button(x,y,w,h,'Avaa kokoonpano',()=>{s.fold40=false});return;
+   const show=()=>{s.fold40=false};
+   if(s.g.strategy46)woodenAction62(s,u,v.fold,'Avaa kokoonpano',show);
+   else u.button(x,y,w,h,'Avaa kokoonpano',show);
+   return;
  }
  journal(s,u,v);
  bind(u,v.log,'Retkiloki',()=>{s.exchange40=null;s.reserveOpen43=false;s.cityLog40=!v.city46||!(s.cityLog40??(u.W>=1050&&u.H>=490))});

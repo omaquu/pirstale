@@ -1,3 +1,4 @@
+import {pan63,chartVisible63} from './chart63.mjs';
 import {mapQuality60} from './mapQuality60.mjs';
 import { combatMarks } from './perf38-marks.mjs';
 import { trail } from './travel35.mjs';
@@ -64,6 +65,7 @@ export function bindRealm(cv, getState, view, focus, getWalk, select, ride, bloc
     cv.style.cursor = '';
     pointers.clear();
     cv.combat38 = [];
+    cv.hover63 = null;
     if (cv.stats) cv.stats.stopped = true;
     if (active === stop) active = null;
   }
@@ -71,20 +73,20 @@ export function bindRealm(cv, getState, view, focus, getWalk, select, ride, bloc
   cv.oncontextmenu = (e) => e.preventDefault();
   let hover = null,
     recent = null;
-  function targetAt(e, artOnly = false) {
-    if (!pick || (!artOnly && blocked(e.clientX, e.clientY))) return null;
+  function targetAt(e, local = false) {
+    if (!pick || blocked(e.clientX, e.clientY)) return null;
     // Hover coordinates are already canvas-local CSS pixels. Avoid a layout
     // read after issuing WebGL draws, especially on high-rate pointer input.
-    const r = artOnly ? null : cv.getBoundingClientRect(),
-      x = artOnly ? e.x : ((e.clientX - r.left) * w) / r.width,
-      y = artOnly ? e.y : ((e.clientY - r.top) * h) / r.height;
+    const r = local ? null : cv.getBoundingClientRect(),
+      x = local ? e.x : ((e.clientX - r.left) * w) / r.width,
+      y = local ? e.y : ((e.clientY - r.top) * h) / r.height;
     if (x < 0 || y < 0 || x >= w || y >= h) return null;
     const marker = cv.combat38.find((q) => Math.hypot(x - q.x, y - q.y) < (w < 520 || h < 510 ? 16 : 21));
     if (marker) return marker.id;
     const poi = hits.findLast((q) => hitArt(q, x, y));
     if (poi) return poi.id;
-    // A hover only asks for a visible hostile silhouette, not a terrain ray.
-    if (artOnly) return null;
+    // The projected ray is cached by pointer coordinates and camera in map35-scene.
+    if (local && !getState().strategy46) return null;
     const [u, v] = pick(x, y);
     return Math.round(u) + ',' + Math.round(v);
   }
@@ -98,12 +100,16 @@ export function bindRealm(cv, getState, view, focus, getWalk, select, ride, bloc
   }
   function cursor() {
     const id = hover && !drag && !getWalk() ? targetAt(hover, true) : null;
-    const next = drag ? 'grabbing' : id && !blocked(hover.clientX, hover.clientY) && attackable(getState(), id) ? swords : '';
+    const old=cv.hover63;
+    if (!id || !getState().strategy46) cv.hover63=null;
+    else if(old?.id!==id || old.x!==hover.x || old.y!==hover.y)
+      cv.hover63={id,x:hover.x,y:hover.y};
+    const next = drag ? 'grabbing' : id && attackable(getState(), id) ? swords : '';
     if (cv.style.cursor !== next) cv.style.cursor = next;
   }
   cv.addEventListener('dblclick', double);
   cv.onpointerleave = () => {
-    hover = null;
+    cv.hover63=hover=null;
     cv.style.cursor = '';
   };
   cv.onwheel = (e) => {
@@ -114,6 +120,8 @@ export function bindRealm(cv, getState, view, focus, getWalk, select, ride, bloc
   cv.onpointerdown = (e) => {
     if (!zoom || e.button !== 0 || e.shiftKey || blocked(e.clientX, e.clientY)) return;
     recent = null;
+    cv.hover63=null;
+    if(e.pointerType==='touch')hover=null;
     cv.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, e);
     drag = {
@@ -143,8 +151,9 @@ export function bindRealm(cv, getState, view, focus, getWalk, select, ride, bloc
     if (!drag.moved && Math.hypot(drag.x - e.clientX, drag.y - e.clientY) < 5) return;
     drag.moved = true;
     const a = opts.yaw;
-    view.x = dim(drag.a + dx * Math.cos(a) + dy * Math.sin(a), -999999900, 999999900);
-    view.y = dim(drag.b - dx * Math.sin(a) + dy * Math.cos(a), -999999900, 999999900);
+    pan63(getState(),view,
+      dim(drag.a + dx * Math.cos(a) + dy * Math.sin(a), -999999900, 999999900),
+      dim(drag.b - dx * Math.sin(a) + dy * Math.cos(a), -999999900, 999999900));
   };
   cv.onpointercancel = (e) => {
     pointers.delete(e.pointerId);
@@ -183,7 +192,7 @@ export function bindRealm(cv, getState, view, focus, getWalk, select, ride, bloc
     const W = Math.round(w * dpr),
       H = Math.round(h * dpr);
     if (cv.width !== W || cv.height !== H) {
-      hover = null;
+      cv.hover63=hover=null;
       cv.style.cursor = '';
       cv.width = W;
       cv.height = H;
@@ -217,6 +226,7 @@ export function bindRealm(cv, getState, view, focus, getWalk, select, ride, bloc
       const [i,j] = coords(g.at);
       arrival = `${i+walk.dx},${j+walk.dy}`;
     }
+    plot.project.hour63=opts.hour;
     hits = paint(c, g, plot, opts, w, h, zoom, t, walk ? [] : path, walk ? null : target, rx, ry, target, arrival);
     const mounted = riders(c, g, heroList(g), walk, plot.project, zoom, t, opts.wind, hits, target);
     if (!plot.stats.rainCalls) storm(c, w, h, now, rain);
@@ -241,7 +251,8 @@ export function bindRealm(cv, getState, view, focus, getWalk, select, ride, bloc
       castleArt: castle?.ember ? castle.im.key.replace('iron:', 'ember:') : castle?.im.key,
     };
     if (hover) cursor();
-    if (location.hash === '#qa')
+    if (location.hash === '#qa') {
+      cv.stats.chartVisible63=chartVisible63(g,view.x,view.y);
       cv.stats.targets = hits.map(({ id, x, y, w, h, kind, owner, im, ember }) => ({
         owner, art: ember ? im.key.replace('iron:', 'ember:') : im.key,
         id,
@@ -252,6 +263,7 @@ export function bindRealm(cv, getState, view, focus, getWalk, select, ride, bloc
         kind,
         hostile: attackable(g, id),
       }));
+    }
     if (!walk) prepareNearby(g.seed, rx, ry);
     /* map35:present */
     if (location.hash === '#qa' && walk) {

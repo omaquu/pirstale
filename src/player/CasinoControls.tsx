@@ -13,6 +13,8 @@ export type CasinoGame = {
   select: (station: Station | null) => void
   symbols: SlotSymbol[]
   spinning: boolean
+  /** Brake the drums, but keep the controls busy until they land. */
+  onReelsStopped?: () => void
   rolling: boolean
   disabled: boolean
   spin: () => void

@@ -19,7 +19,8 @@ import {terms,pool42} from './economy42.mjs';
 import {soundOn59,toggle59} from './sound59.mjs';
 import {directions52,lightInfo52} from './wayfinder52.mjs';
 import {boostMenu52} from './boost52.mjs';
-import {changeClock41} from './cycle41.mjs';
+import {clockRows41} from './cycle41.mjs';
+import {mountMenu63} from './mount63.mjs';
 import { guide40 } from './guide40.mjs';
 import { wallShield39 } from './siege39.mjs';
 import {chestDelay44} from './surrender44.mjs';
@@ -427,16 +428,18 @@ export function menu(s, u) {
       for(const q of directions52(s))if(!q.active)row(q.name,'',q.run);
       break;
     }
+    case 'mount63': {
+      ({title,sub}=mountMenu63(s,row));break;
+    }
     case 'cycle41': {
       if(g.strategy46){
         title='Maailman kello';sub=lightInfo52(s.sun41);
-        row('Valon kierto','Aamu, päivä, ilta ja yö kestävät yhteensä 12 minuuttia.');
+        clockRows41(s,row);
         row('Päivän matkat','Liikepisteet palautuvat erikseen 24 tunnin välein.',go('day47'));
         break;
       }
       title='Vuorokaudenaika';sub='Valaistus ei kuluta vuoroja eikä siirrä peliaikaa.';
-      const options=[['Automaattinen','Täysi kierros 12 minuutissa','auto'],['Aamu','06:00',6],['Päivä','12:00',12],['Ilta','18:00',18],['Yö','00:00',0]];
-      for(const [name,desc,value] of options)row(name,desc,()=>{changeClock41(s.clock41,value,performance.now());s.close()},(s.clock41.at??'auto')===value);
+      clockRows41(s,row);
       break;
     }
     case 'cards':
@@ -646,6 +649,7 @@ export function menu(s, u) {
       sub = 'Kätkön omat asetukset';
       row(g.strategy46?'Maailman kello':'Vuorokaudenaika',s.sun41.name+' · '+s.sun41.time,go('cycle41'));
       if(g.strategy46){
+        row('Ratsu','Ratsastaja ja ratsu',go('mount63'));
         row('Peliäänet',soundOn59()?'Päällä':'Pois',toggle59);
         row('Tehtäväopastus',s.hintsOff59?'Pois':'Päällä',()=>{s.hintsOff59=!s.hintsOff59});
       }

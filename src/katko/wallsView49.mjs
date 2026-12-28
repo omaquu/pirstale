@@ -17,7 +17,7 @@ export function wallsView49(s,row,goods){
     const stale=m.key!==kit.id||m.plot!==kit.castle?'Sankari tai linna vaihtui. Palaa takaisin.':'';
     const action=k=>()=>s.send(k,kit.id,kit.castle);
     const buy=stale||kit.buy;
-    row('Osta reserviin',goods(price49)+(buy?' · '+why(buy,price49):''),
+    row('Osta reserviin',(buy?why(buy,price49)+' · ':'')+goods(price49),
       buy?null:action('buy51'),!buy,'engine49');
     // Identical machines are stacked: fill from the first slot and unload from the last.
     for(const n of [1,2]){
@@ -38,7 +38,7 @@ export function wallsView49(s,row,goods){
     row((reason?next.name:'Rakenna '+next.name.toLowerCase())+' · '+remaining(next.minutes*60000),
       (reason?why(reason,next.cost)+'  |  ':'')+goods(next.cost),reason?null:()=>s.send('walls',target,null,s.close),!reason,'wall49-'+target);
   }
-  row(`Katapultit · ${counts}`,hero+' · Osta, kuormaa tai pura',
+  row(`Katapultit · ${counts}`,hero+' · '+(kit.buy||'Osta, kuormaa tai pura'),
     ()=>s.open('engine49',kit.id,kit.castle),false,'engine49');
   for(const [i,tier] of wallLevels39.entries()){
     const n=i+1,info=wallPlan46({...g,walls:i}).next;

@@ -1,3 +1,4 @@
+import {inlay62,seal62} from './inlay62.mjs';
 import {directions52,lightInfo52} from './wayfinder52.mjs';
 import {image,gold,light,mint} from './ink35.mjs';
 import {icon,bevel,rule} from './ornament36.mjs';
@@ -65,7 +66,7 @@ function plaque(ui,item,x,y,w,h){
   stain.addColorStop(0,active?'#102b28':'#35170f');stain.addColorStop(.53,active?'#11312deb':'#321610ec');
   stain.addColorStop(1,wide?'#0c090818':'#0c0908b9');
   u.rect(0,0,w,h,stain);bevel(c,0,0,w,h,active);
-  if(wide)icon(c,symbol,mark*.88,h/2,mark,active?mint:gold);
+  if(wide)seal62(c,symbol,mark*.88,h/2,mark*1.24,active?mint:gold);
   u.txt(name,wide?mark*1.65:w/2,h*.51,Math.min(18,h*.425,w*.143),active?mint:light,
     wide?'left':'center',wide?w*.59:w-10,true);
   if(active)u.rect(1,4,2,h-8,mint);
@@ -79,13 +80,13 @@ export function navigation60(ui,v){
   plaque(ui,map,pad+(paired?w:0),pad+(paired?0:linkH),w,linkH-1);
   if(rows){
     u.rect(pad,tools,inner,rows*toolH,'#160b09a6');
-    if(columns===2)u.rect(pad+inner/2,tools+3,1,rows*toolH-6,'#ac804475');
+
     const width=inner/columns;
     for(const [i,{symbol,name,run}] of other.entries()){
       const x=pad+i%columns*width,y=tools+Math.floor(i/columns)*toolH;
       const d=Math.min(toolH*.54,width*.18),cx=columns===1?x+width*.16:x+d*.8;
-      if(i%columns===0)u.rect(pad,y,inner,1,'#c6965566');
-      icon(c,symbol,cx,y+toolH/2,d,gold);
+      inlay62(c,{x,y,w:width,h:toolH});
+      seal62(c,symbol,cx,y+toolH/2,d*1.18,gold);
       const a=cx+d*.75;
       u.txt(name,a,y+toolH*.51,font*(columns===1?1.1:.91),light,'left',x+width-a-4,columns===1);
       hit(x,y,width,toolH,name,run);
@@ -97,7 +98,8 @@ export function navigation60(ui,v){
   hit(pad,y,clockW,clockH,'Vuorokaudenaika',()=>s.open('cycle41'));
   const title=roomy?(rows?'Piilota työkalut':'Näytä työkalut'):'Kätkön toiminnot';
   const x=pad+clockW,width=inner-clockW;
-  u.rect(x,y+5,1,clockH-10,'#c696557f');
+  inlay62(c,{x:pad,y,w:clockW,h:clockH});
+  inlay62(c,{x,y,w:width,h:clockH},false,'wine');
   u.txt(roomy?(rows?'Työkalut  −':'Työkalut  +'):width>=76?'Toiminnot  ›':'Lisää  ›',x+width/2,mid,font,gold,'center',width-5,true);
   hit(x,y,width,clockH,title,()=>{
     if(!roomy)return s.open('routes52');

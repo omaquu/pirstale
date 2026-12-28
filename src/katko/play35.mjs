@@ -15,6 +15,7 @@ import {account43,route43} from './live43.mjs';
 import {enlist43,prepareEnlist43} from './enlist43.mjs';
 import {seats42} from './roster42.mjs';
 import { timeFrame41 } from './cycle41.mjs';
+import { forecast63 } from './forecast63.mjs';
 import {formationHeight40} from './formation40.mjs';
 import { promenade40 as walkers40 } from './streets40.mjs';
 import { send as transact, demo } from './client.mjs';
@@ -125,6 +126,7 @@ const s = {
   center() {
     [camera.x, camera.y] = coords(s.g.at);
     s.target = null;
+    cv.hover63=null;
   },
   swap() {
     if (s.busy || s.g.battle) return;
@@ -359,7 +361,11 @@ function resize() {
   sizeHud();
   dirty = true;
 }
+// The host can briefly collapse the iframe to 0px while moving/docking it.
+// Do not allocate a zero-sized HUD or sample its empty sidebar on that frame.
+const hiddenStage63=()=>innerWidth<64 || innerHeight<64;
 function sizeHud() {
+  if(hiddenStage63())return;
   const dpr =
     !s.map && !s.g?.battle && !s.model
       ? 1
@@ -663,17 +669,19 @@ addEventListener('keydown', (e) => {
       );
     }
     if (k === 'enter' && s.target) s.ride(s.target);
-    if (k === ' ') s.center();
+    if (k === ' ') { block(e);s.center();dirty=true; }
   }
   if (k === 'm') s.swap();
   if (k === 'k') s.open('cards');
   if (k === 'h') s.open('heroes');
 });
 function draw(now) {
+  if(hiddenStage63())return;
   dirty = false;
   last = now;
   sizeHud();
   s.preview59=null;
+  s.forecast63=null;
   s.hover37 = null;
   const u = ink(canvas, s),
     { W, H, rect, txt, plate, c } = u;
@@ -721,6 +729,7 @@ function draw(now) {
       if (!s.map) town(s, u, t, floating?0:formationHeight40(W, H, !!s.fold40, !!s.g.strategy46), walkers40);
       else if (!cv.isConnected) mount();
       hud(s, u);
+      if(s.g.strategy46 && s.map && !s.m && !s.sideOpen)forecast63(s,u);
       if (!s.map) {
         const [mx, my] = [s.mx, s.my];
         if (s.m) s.mx = s.my = -500;
@@ -782,7 +791,7 @@ function draw(now) {
 }
 function frame(now) {
   if (!canvas.isConnected) return;
-  if(document.hidden){requestAnimationFrame(frame);return}
+  if(document.hidden||hiddenStage63()){requestAnimationFrame(frame);return}
   if (s.anim && now >= s.anim.start + s.anim.duration) {
     s.anim = null;
     nextAuto = now + 180;
@@ -804,6 +813,9 @@ function frame(now) {
     s.map && !b && !s.model
       ? [s.walk?.sight.at, s.walk?.spent, s.target, s.cv.stats?.weather, now < s.until, s.m?.tab].join('|')
       : null;
+  if(s.map && !b && s.hoverStamp63!==cv.hover63){
+    s.hoverStamp63=cv.hover63;dirty=true;
+  }
   if (stamp !== s.hudStamp) {
     s.hudStamp = stamp;
     dirty = true;
@@ -836,6 +848,8 @@ if (location.hash === '#qa')
     fold40: !!s.fold40, reserveOpen43:!!s.reserveOpen43,
     map: s.map,
     stats: cv.stats,
+    hover63:cv.hover63,
+    forecast63:s.forecast63,
     markers: cv.combat38,
     timers: s.timers38,
     log: s.log38, ledger42:s.log,toast42:performance.now()<s.until?s.msg:null,

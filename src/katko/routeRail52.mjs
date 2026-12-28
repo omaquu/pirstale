@@ -1,6 +1,7 @@
 import {panel53} from './layout53.mjs';
 import {directions52,railLayout52,lightInfo52} from './wayfinder52.mjs';
-import {walnut46,icon,bevel} from './ornament36.mjs';
+import {inlay62,seal62} from './inlay62.mjs';
+import {walnut46,icon} from './ornament36.mjs';
 import {gold,mint,light} from './ink35.mjs';
 
 // A single rail for the two locations. On short screens keep the travel links
@@ -24,12 +25,9 @@ export function routeRail52(s,u,width,top){
    const rows=minimal?links.filter(b=>!b.active).slice(0,1):links.slice(0,v.visible);
    for(const [j,item] of rows.entries()){
     const a=x+5,b=y+5+j*cell,d=w-10,f=cell-1,hot=inside(a,b,d,f);
-    const shade=c.createLinearGradient(a,b,a,b+f);
-    shade.addColorStop(0,item.active?'#4c6a5a':hot?'#945136':'#532123');
-    shade.addColorStop(1,item.active?'#173532':hot?'#441823':'#270f18');
-    rect(a,b,d,f,shade);bevel(c,a,b,d,f,hot);
+    inlay62(c,{x:a,y:b,w:d,h:f},hot,item.active||item.symbol==='compass'?'pine':'wood');
     const tone=item.active?mint:hot?'#ffebad':gold;
-    icon(c,item.symbol,a+17,b+f*.49,Math.min(f*.62,22),tone);
+    seal62(c,item.symbol,a+17,b+f*.49,Math.min(f*.76,26),tone);
     txt(item.name,a+34,b+f*.51,minimal?13:15,item.active?tone:light,'left',d-40,true);
     if(item.active)rect(a+1,b+3,3,f-6,mint);
     hit(a,b,d,f,item.name,item.run);
@@ -38,6 +36,8 @@ export function routeRail52(s,u,width,top){
    const menu=()=>roomy?s.foldRail52=!s.foldRail52:s.open('routes52');
    const compact=w<145,cW=compact?w-53:w-51,ht=h-(line-y)-5;
    if(sky&&inside(x+5,line,cW,ht))s.tip=width>800?lightInfo52(sky):sky.name+' · Vain valaistus muuttuu';
+   inlay62(c,{x:x+4,y:line,w:cW,h:ht},inside(x+4,line,cW,ht));
+   inlay62(c,{x:x+cW+6,y:line,w:w-cW-10,h:ht},inside(x+cW+6,line,w-cW-10,ht));
    if(!compact)icon(c,'time',x+18,line+ht/2,16,gold);
    txt(sky?.time||'Kello',x+(compact?5+cW/2:62),line+ht/2,14,gold,'center',cW-8);
    hit(x+4,line,cW,ht,'Vuorokaudenaika',clock);

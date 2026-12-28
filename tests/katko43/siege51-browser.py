@@ -20,6 +20,15 @@ const draw=()=>{const u=ink(cv,s);u.rect(0,0,u.W,u.H,'#18292b');menu(s,u)};
 function inside(a,x,y){return a.contains?a.contains(x,y):x>=a.x&&x<a.x+a.w&&y>=a.y&&y<a.y+a.h}
 cv.onclick=e=>{const a=s.areas.findLast(a=>inside(a,e.clientX,e.clientY));a?.fn();draw()};
 window.status51=()=>({plan:enginePlan49(g),areas:s.areas.map(({title,x,y,w,h})=>[title,x+w/2,y+h/2])});
+window.buildBarracks=()=>{
+ dispatch42(g,{rev:g.rev,k:'build46',a:0,b:1},g.last);
+ draw();
+};
+window.finishBarracks=()=>{
+ dispatch42(g,{rev:g.rev,k:'sync'},g.strategy46.wings[0].end);
+ draw();
+};
+window.paint=draw;
 draw();
 """
 js="""import {build} from 'esbuild';import fs from 'node:fs';
@@ -56,7 +65,17 @@ with sync_playwright() as pw:
             assert not issues,issues
             p=page.evaluate('status51().plan')
             assert (p['loaded'],p['reserve'])==(loaded,reserve),(label,p)
+        page.evaluate("""()=>{window.prints=0;const p=CanvasRenderingContext2D.prototype,draw=p.drawImage;
+          p.drawImage=function(img,...args){if(img.src?.endsWith('/catapult62.webp'))prints++;return draw.call(this,img,...args)}}""")
         click('Katapultit',0,0)
+        page.wait_for_function('()=>{paint();return prints>0}',timeout=2400)
+        if len(sys.argv)>1 and not sys.argv[1].startswith('--'):
+            page.screenshot(path=str(Path(sys.argv[1])/f'purchase-{w}.png'))
+        assert 'Kasarmi' in page.evaluate('status51().plan.buy')
+        page.evaluate('buildBarracks()')
+        assert 'rakenteilla' in page.evaluate('status51().plan.buy')
+        page.evaluate('finishBarracks()')
+        assert not page.evaluate('status51().plan.buy')
         click('Osta reserviin',0,1)
         click('1. paikka',1,0)
         click('Osta reserviin',1,1)

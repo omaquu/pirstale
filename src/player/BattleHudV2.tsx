@@ -563,7 +563,7 @@ export function BattleHudV2({
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
   const [repairAmount, setRepairAmount] = useState(1)
-  const [sacrificeId, setSacrificeId] = useState('')
+
   const [favoriteIds, setFavoriteIds] = useState<string[]>(() => loadCollection().favorites ?? [])
   const [selectedAction, setSelectedAction] = useState<BattleQueuedAction>('auto')
   const [actionBusy, setActionBusy] = useState(false)
@@ -739,12 +739,7 @@ export function BattleHudV2({
   const shopGoldCost = +(clampedRepairAmt * GOLD_SHOP_PER_USE).toFixed(2)
   const goldBalance = state?.gold ?? 0
 
-  const repairCandidates = useMemo(
-    () => activeHeroRow
-      ? heroes.filter((h) => h.hero.id !== activeHeroRow.hero.id && h.hero.tier === activeHeroRow.hero.tier)
-      : [],
-    [heroes, activeHeroRow],
-  )
+
 
   // Auto-join when enabled in V2 battle view
   useEffect(() => {
@@ -940,28 +935,23 @@ export function BattleHudV2({
     }
   }
 
-  async function repairActive(mode: 'gold_instant' | 'gold_shop' | 'sacrifice') {
+  async function repairActive(mode: 'gold_instant' | 'gold_shop') {
     if (busy || !connected || !activeHeroRow || !needsRepair) return
-    const sacId = sacrificeId || repairCandidates[0]?.hero.id || ''
-    if (mode === 'sacrifice' && !sacId) return
+
     setBusy(true)
     try {
-      const payload = mode === 'sacrifice'
-        ? { profile: save.profile, mode, targetId: activeHeroRow.hero.id, sacrificeId: sacId }
-        : { profile: save.profile, mode, targetId: activeHeroRow.hero.id, amount: clampedRepairAmt }
+      const payload = { profile: save.profile, mode, targetId: activeHeroRow.hero.id, amount: clampedRepairAmt }
       const next = await apiPost('?repair=1', payload)
       onStateChange(next)
       setDrawer(null)
       setNotice(
         mode === 'gold_instant'
           ? `🪙 ${activeHeroRow.hero.name} korjattu (+${clampedRepairAmt} kestoa)!`
-          : mode === 'gold_shop'
-            ? `🔧 ${activeHeroRow.hero.name} lähetetty korjaamoon (-50%).`
-            : `✨ ${activeHeroRow.hero.name} kesto palautettu täyteen!`,
+          : `🔧 ${activeHeroRow.hero.name} lähetetty korjaamoon (-50%).`,
       )
       window.dispatchEvent(new Event('pirstale:inventory'))
     } catch {
-      setNotice('Kortin korjaus epäonnistui. Tarkista saldo tai uhrattava kortti.')
+      setNotice('Kortin korjaus epäonnistui. Tarkista kultasaldo.')
     } finally {
       setBusy(false)
     }
@@ -1608,26 +1598,7 @@ export function BattleHudV2({
                           🔧 Korjaamo −50% ({shopGoldCost.toFixed(2)} kultaa · {clampedRepairAmt} raidi)
                         </button>
                       </div>
-                      {repairCandidates.length > 0 && (
-                        <div className="v2-repair-sac">
-                          <select
-                            value={sacrificeId || repairCandidates[0].hero.id}
-                            onChange={(e) => setSacrificeId(e.target.value)}
-                          >
-                            {repairCandidates.map((c) => (
-                              <option key={c.hero.id} value={c.hero.id}>{c.hero.name}</option>
-                            ))}
-                          </select>
-                          <button
-                            type="button"
-                            className="v2-btn-crimson"
-                            disabled={busy}
-                            onClick={() => void repairActive('sacrifice')}
-                          >
-                            🔥 Uhraa kortti (täysi korjaus)
-                          </button>
-                        </div>
-                      )}
+
                     </>
                   )}
                 </div>

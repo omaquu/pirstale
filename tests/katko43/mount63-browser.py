@@ -68,7 +68,7 @@ function sheet(prints=false){
  }
  g.leader=leader;
 }
-ready.then(()=>{Object.assign(window,{g,s,menu,sheet,data,leaders,look:()=>mount63(g),dress63,mapRides});menu()});
+ready.then(()=>{Object.assign(window,{g,s,draw,menu,sheet,data,leaders,look:()=>mount63(g),dress63,mapRides});menu()});
 """
 build = r"""
 import {build} from 'esbuild';import fs from 'node:fs';
@@ -129,10 +129,38 @@ with sync_playwright() as pw:
         foot=leg['foot'];assert leg['joined'] and foot,('missing leg',d)
         if d in (2,6):assert min(foot)<-18 and max(foot)>18 and all(abs(x)>8 for x in foot),d
         if d in (0,4):assert max(x*(1 if d==0 else -1) for x in foot)>9,d
+    # Directly behind: the cloth below the painted waist has real folds, not a solid rectangle.
+    cloth=ev("""()=>{const im=dress63(mapRides.ride0_6,6,look());
+      const p=im.getContext('2d').getImageData(im.width/2-24,210,48,18).data;
+      return new Set(p.filter((_,i)=>i%4===0)).size}""")
+    assert cloth>12,('flat mantle',cloth)
+    # Change the flag without changing the Hero: cached embroidery must follow it.
+    ev("g.strategy46.flag51={color:0,symbol:0}")
+    assert ev('look().crest')==0
+    ev("g.strategy46.flag51.symbol=2")
+    assert ev("()=>{const look0={...look(),crest:0},ink=l=>dress63(mapRides.ride0_6,6,l).cape67;\n      const a=ink(look0),b=ink(look());if(a===b||look().crest!==2)return false;\n      const alpha=a.getContext('2d').getImageData(a.width/2-5,149,10,8).data;\n      return alpha.some((v,i)=>i%4===3&&v>150)}"), 'embroidered shoulder cape'
+    ev('menu()');click('Viitan tunnus');assert ev('look().crest') is None
+    click('Viitan tunnus');assert ev('look().crest')==2
     day,night=ev('[data(1),data(1,0)]')
     print('day/night',day,night)
     assert day['count'] and day['light']>night['light']*1.12
     assert ev('''()=>{const i=g.leader;const prints=leaders.map((_,j)=>{g.leader=j;return data(1).light});g.leader=i;return new Set(prints).size===leaders.length}''')
+    # Freeze gait and compare only the back hem as time advances.
+    ev("""()=>{window.clothFrame=t=>{
+      const old=g.leader;g.leader=leaders.findIndex(h=>h.id==='rauta');
+      if(g.leader<0) throw Error('Rauta missing');
+      const cv=document.querySelector('canvas'),c=cv.getContext('2d');
+      cv.width=810;cv.height=315;c.fillStyle='#74826c';c.fillRect(0,0,810,315);
+      [5,6,7].forEach((d,i)=>draw(d,12,t,135+i*270,290,285));
+      g.leader=old;
+      return Array.from(c.getImageData(377,175,56,22).data);
+    }}""")
+    start,end=ev('[clothFrame(0),clothFrame(.48)]')
+    delta=sum(abs(a-b)>8 for a,b in zip(start,end))
+    print('Moving hem samples:',delta)
+    assert delta>200,('frozen mantle',delta)
+    ev('clothFrame(.48)')
+    page.locator('canvas').screenshot(path=str(out/'viitta.png'))
     shot('prints','sheet(true)');shot('horse','sheet()');shot('menu','menu()')
     click('Mies');assert ev('look().gender')=='male'
     assert abs(ev('data(1).light')-day['light'])>20000

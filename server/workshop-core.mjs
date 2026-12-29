@@ -1,4 +1,6 @@
 import { releasedPack, packRelease } from '../src/cards/packRelease.mjs'
+import { planGearMaterial } from '../src/cards/forgeMaterial.mjs'
+import { requestKinds, publicRequest, planRequest } from './card-requests.mjs'
 import { raidUnit43 } from '../src/cards/unitRaid43.mjs'
 import { betaCardSet, classicDrawPools, drawPack, eligibleGear, packCounts, packHasCards } from '../src/cards/packPools.mjs'
 import { readGameRules, updateGameRules } from '../src/cards/gameRules.mjs'
@@ -535,6 +537,12 @@ function addGear(stock, loot) {
   return next
 }
 
+// Players can queue for the next raid even while the last one shows rewards.
+function reservedRaidHeroes(state, key) {
+  const live = state.round.phase === 'REWARD' ? [] : state.round.slots
+  return [...live, ...(state.waitlist ?? [])].filter(slot => slot.profile === key).map(slot => slot.draft?.hero?.id)
+}
+
 function selected(profile) {
   return profile.heroes.find((row) => row.hero.id === profile.active) ?? profile.heroes[0]
 }
@@ -638,6 +646,7 @@ function profileData(profile, rules, profileKey = '', now = Date.now(), globalQu
     slotDouble: readDouble(profile.slotDouble),
     merchantGearBought: profile.merchantGearBought ?? {},
     binder: normalizeBinder(profile.binder),
+    uniqueMaterial67: true,
     pendingUpgrade: sanitizePendingUpgrade(profile.pendingUpgrade, now),
     activityLog: normalizeActivityLog(profile.activityLog),
   }
@@ -3570,7 +3579,7 @@ export function createWorkshopEngine({
     if (ensuredGlobal.changed) {
       state = await saveTable({ ...state, globalMirellaQuest: ensuredGlobal.state }, false)
     }
-    const privateData = profile => profileData(profile, catalogRules, requestingProfile, now, state.globalMirellaQuest)
+    const privateData = profile => ({...profileData(profile, catalogRules, requestingProfile, now, state.globalMirellaQuest), reservedRaidIds: [...reservedRaidHeroes(state, requestingProfile)]})
     const respond = (privateState = {}) => ({
       status: 200,
       body: {
@@ -3823,7 +3832,9 @@ export function createWorkshopEngine({
       if (query.has('market') && storage.listPackListings) {
         await settleExpiredAuctions(now)
         const listings = await storage.listPackListings(isKey(key) ? key : null, now)
+        const cardRequests = listings.filter(row=>row.mode==='request').map(row=>publicRequest(row,key))
         const marketListings = listings
+          .filter(row=>row.mode!=='request')
           .filter(listing => listing.seller === key || listing.escrow || isGearItem(listing.packId) || releasedPack(listing.packId))
           .filter((listing) => listing.seller !== merchantSeller && (listing.seller === key || !listing.expiresAt || listing.expiresAt > now))
           .map(({ seller, escrow, bidder, ...listing }) => ({
@@ -3876,6 +3887,7 @@ export function createWorkshopEngine({
         const marketLog = storage.listMarketLog ? await storage.listMarketLog() : []
         return respond({
           marketListings,
+          cardRequests,
           merchantCards,
           merchantResetsAt,
           merchantStockKeys,
@@ -3930,7 +3942,16 @@ export function createWorkshopEngine({
       let listingToRemove
       let marketLogEntry
 
-      if (input.kind === 'roulette') {
+      if (requestKinds.includes(input.kind)) {
+        if (actorProfile !== key) return { status: 401 }
+        const plan = await planRequest({input,key,next,now,cents,storage,getProfile,raidIds:reservedRaidHeroes(state,key),
+          deliver:deliverListingItem,activity:appendActivity,name:cleanActorName(input.player || profile.player,'Pelaaja')})
+        if ('status' in plan) return {status:plan.status}
+        Object.assign(next, plan.next)
+        listingToAdd = plan.listingToAdd
+        listingToRemove = plan.listingToRemove
+        if (plan.other) otherProfiles.push(plan.other)
+      } else if (input.kind === 'roulette') {
         const legacyBet = ['red', 'black'].includes(input.color) ? [{ id: input.color, units: 1 }] : undefined
         const wager = parseRouletteWagers(input.wagers === undefined ? legacyBet : input.wagers)
         if (!wager) return { status: 400 }
@@ -4418,7 +4439,7 @@ export function createWorkshopEngine({
         if (!isKey(input.listingId)) return { status: 400 }
         await settleExpiredAuctions(now)
         const listing = await storage.getPackListing(input.listingId)
-        if (!listing || listing.seller === merchantSeller) return { status: 409 }
+        if (!listing || listing.seller === merchantSeller || listing.mode === 'request') return { status: 409 }
         const isAuction = listing.mode === 'auction'
         if (input.kind !== 'cancel' && !listing.escrow && !isGearItem(listing.packId) && !releasedPack(listing.packId)) return { status: 409 }
         const own = listing.seller === key
@@ -4605,7 +4626,7 @@ export function createWorkshopEngine({
     // Repair hero card durability via:
     // 1) mode='gold_instant' (0.1 gold / durability, instant)
     // 2) mode='gold_shop' (0.05 gold / durability = -50% discount, sits out 1 full boss battle per durability point!)
-    // 3) mode='sacrifice' (default: sacrifice a same-tier spare hero card for free full repair)
+
     if (method === 'POST' && query.has('repair')) {
       if (!isKey(key) || typeof input?.targetId !== 'string') {
         return { status: 400 }
@@ -4613,7 +4634,7 @@ export function createWorkshopEngine({
       const profile = await getProfile(key)
       const target = profile.heroes.find((r) => r.hero.id === input.targetId)
       if (!target) return { status: 409 }
-      const mode = typeof input.mode === 'string' ? input.mode : 'sacrifice'
+      const mode = input.mode
 
       if (mode === 'gold_instant' || mode === 'gold_shop') {
         const spent = Math.max(0, target.condition.spent ?? 0)
@@ -4651,26 +4672,7 @@ export function createWorkshopEngine({
         return respond(privateData(nextProfile))
       }
 
-      if (typeof input?.sacrificeId !== 'string' || input.targetId === input.sacrificeId) return { status: 409 }
-      const sacrifice = profile.heroes.find((r) => r.hero.id === input.sacrificeId)
-      if (!sacrifice || target.hero.tier !== sacrifice.hero.tier) return { status: 409 }
-      const restored = { ...target.condition, wounds: 0, spent: 0, fallen: false, repairingRounds: 0, repairingTotal: 0 }
-      const remainingHeroes = profile.heroes
-        .filter((r) => r.hero.id !== input.sacrificeId)
-        .map((r) => (r.hero.id === input.targetId ? { ...r, condition: restored } : r))
-      const nextActive = profile.active === input.sacrificeId ? input.targetId : profile.active
-      const activeRow = remainingHeroes.find((r) => r.hero.id === nextActive) ?? remainingHeroes[0]
-      const nextProfile = {
-        ...profile,
-        active: activeRow.hero.id,
-        condition: activeRow.condition,
-        heroes: remainingHeroes,
-      }
-      await storage.setProfile(key, nextProfile)
-      if (nextActive === input.targetId) {
-        state = await saveTable({ ...state, condition: restored }, true)
-      }
-      return respond(privateData(nextProfile))
+      return { status: 409, body: { error: 'Korjaamiseen käytetään vain kultaa.' } }
     }
 
     if (method === 'POST' && query.has('upgrade_hero')) {
@@ -6165,6 +6167,8 @@ export function createWorkshopEngine({
       const profile = await getProfile(key)
       const existingAw = sanitizeAwakenedGearList(profile.awakenedGear, catalogRules)
       const cents = Math.round((profile.gold ?? 0) * 100)
+      const raidIds = reservedRaidHeroes(state, key)
+      const materialError = 'Valitse yksi muu vapaa kortti uhriksi. Myös Common käy.'
 
       if (kind === 'awaken') {
         const item = allConsumables.find((entry) => entry.id === input?.itemId)
@@ -6172,12 +6176,12 @@ export function createWorkshopEngine({
           return { status: 400, body: { error: 'Tätä korttia ei voi päivittää.' } }
         }
         const rules = gearAwakenRules(item, false)
-        const owned = Number(profile.gearStock?.[item.id] ?? 0)
-        if (owned < rules.totalRequiredOnAwaken) {
+        const plan = planGearMaterial(profile, existingAw, item, null, rules, input, raidIds)
+        if (!plan) {
           return {
             status: 409,
             body: {
-              error: `Tarvitset vähintään ${rules.totalRequiredOnAwaken} kpl korttia ${item.label} (1 pohjakortti + ${rules.sacrificeCopies} uhrattavaa).`,
+              error: rules.anyMaterial ? materialError : `Tarvitset vähintään ${rules.totalRequiredOnAwaken} kpl korttia ${item.label} (1 pohjakortti + ${rules.sacrificeCopies} uhrattavaa).`,
             },
           }
         }
@@ -6193,12 +6197,9 @@ export function createWorkshopEngine({
 
         // Consume gold + sacrifice copies; on success also consume the base copy to mint the individual awakened gear card!
         const copiesConsumed = succeeded ? rules.totalRequiredOnAwaken : rules.sacrificeCopies
-        const nextGearStock = {
-          ...(profile.gearStock ?? {}),
-          [item.id]: Math.max(0, owned - copiesConsumed),
-        }
+        if (succeeded) plan.gearStock[item.id]--
         let mintedCard = null
-        let nextAwakened = existingAw
+        let nextAwakened = plan.awakenedGear
         if (succeeded) {
           const rolled = rollGearHiddenStats(item, null, Math.random, catalogRules)
           mintedCard = {
@@ -6210,7 +6211,7 @@ export function createWorkshopEngine({
             rerolls: 0,
             createdAt: now,
           }
-          nextAwakened = [mintedCard, ...existingAw]
+          nextAwakened = [mintedCard, ...plan.awakenedGear]
         }
         const statSummary = mintedCard
           ? itemHiddenStatSpec(item, catalogRules)
@@ -6221,7 +6222,7 @@ export function createWorkshopEngine({
         const nextProfile = appendActivity({
           ...profile,
           gold: roundGold((cents - costCents) / 100),
-          gearStock: nextGearStock,
+          ...plan,
           awakenedGear: nextAwakened,
         }, {
           category: 'shop',
@@ -6257,11 +6258,11 @@ export function createWorkshopEngine({
         return { status: 409, body: { error: 'Tämän kortin kaikki ominaisuudet ovat jo maksimissa!' } }
       }
       const rules = gearAwakenRules(item, true)
-      const owned = Number(profile.gearStock?.[item.id] ?? 0)
-      if (owned < rules.sacrificeCopies) {
+      const plan = planGearMaterial(profile, existingAw, item, target.id, rules, input, raidIds)
+      if (!plan) {
         return {
           status: 409,
-          body: { error: `Parantamiseen tarvitaan ${rules.sacrificeCopies} kpl peruskorttia ${item.label} varastosta.` },
+          body: { error: rules.anyMaterial ? materialError : `Parantamiseen tarvitaan ${rules.sacrificeCopies} kpl peruskorttia ${item.label} varastosta.` },
         }
       }
       const costCents = Math.round(rules.costCoins * 100)
@@ -6274,10 +6275,6 @@ export function createWorkshopEngine({
         : rules.baseChance
       const succeeded = Math.random() * 100 < chance
 
-      const nextGearStock = {
-        ...(profile.gearStock ?? {}),
-        [item.id]: Math.max(0, owned - rules.sacrificeCopies),
-      }
       const prevStats = { ...target.hiddenStats }
       let updatedCard = target
       if (succeeded) {
@@ -6290,7 +6287,7 @@ export function createWorkshopEngine({
           rerolls: (target.rerolls ?? 0) + 1,
         }
       }
-      const nextAwakened = existingAw.map((entry) => (entry.id === target.id ? updatedCard : entry))
+      const nextAwakened = plan.awakenedGear.map((entry) => (entry.id === target.id ? updatedCard : entry))
       const prevUnlockedCount = Object.keys(prevStats).filter((k) => Number(prevStats[k] ?? 0) > 0).length
       const nextUnlockedCount = Object.keys(updatedCard.hiddenStats ?? {}).filter((k) => Number(updatedCard.hiddenStats[k] ?? 0) > 0).length
       const didUnlockAnother = succeeded && nextUnlockedCount > prevUnlockedCount
@@ -6302,7 +6299,7 @@ export function createWorkshopEngine({
       const nextProfile = appendActivity({
         ...profile,
         gold: roundGold((cents - costCents) / 100),
-        gearStock: nextGearStock,
+        ...plan,
         awakenedGear: nextAwakened,
       }, {
         category: 'shop',
@@ -6316,7 +6313,7 @@ export function createWorkshopEngine({
               : `Kortin parannus epäonnistui: ${item.label}`,
         detail: succeeded
           ? `${statSummary} (${updatedCard.qualityPct} % · ${chance} % mahd.)`
-          : `Kortti säilyi ennallaan, ${rules.sacrificeCopies} uhrattua kopiota ja ${formatCentsFi(costCents)} kuluivat.`,
+          : `Kortti säilyi ennallaan, ${rules.sacrificeCopies} uhrikorttia ja ${formatCentsFi(costCents)} kuluivat.`,
       }, now)
       await storage.setProfile(key, nextProfile)
       return respond({

@@ -19,6 +19,10 @@
   position:absolute; inset:0; z-index:-2; pointer-events:none;
   width:100%; height:calc(100% + 2px); transform:scaleY(-1);
 }
+[data-v2-tab="hideout"] .v2-top-chrome::after {
+  content:''; position:absolute; inset:0 0 -2px; pointer-events:none;
+  z-index:100; background:var(--katko-shade,none);
+}
 /* Restore the two Pirstale menu surfaces, not a full-width glass strip. */
 [data-v2-tab="hideout"] .v2-top-chrome :is(.v2-nav-dock,.v2-top-right) {
   background:linear-gradient(180deg,#21192ff5,#100b1df5);

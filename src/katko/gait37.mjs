@@ -31,7 +31,8 @@ const paintedFeet = [
 ];
 const fragmentShader = `
 varying vec2 v;
-uniform sampler2D skin;
+uniform sampler2D skin, mantle;
+uniform bool hasMantle;
 uniform vec4 anchors;
 uniform float beat,amount,clock,wind,dir,lift,hoofStart;
 void main(){
@@ -40,7 +41,8 @@ void main(){
  float leg=smoothstep(hoofStart,1.,p.y);
  float turn=abs(side);
  float cape=(1.-smoothstep(.025,.19,abs(p.y-.406)))*smoothstep(.015,.39,(.5-p.x)*side);
- p.y+=lift*(1.-leg)+wind*.013*cape*sin(4.5*clock+9.*p.x);
+ p.y+=lift*(1.-leg);
+ if(!hasMantle)p.y+=wind*.013*cape*sin(4.5*clock+9.*p.x);
  float sum=.00001;vec2 shift=vec2(0.);
  for(int i=0;i<4;i++){
    float diff=(p.x-anchors[i])/(.046+.047*turn);
@@ -54,6 +56,16 @@ void main(){
  p-=shift/sum*leg*amount;
  if(any(lessThan(p,vec2(0.)))||any(greaterThan(p,vec2(1.)))) discard;
  gl_FragColor=texture2D(skin,p);
+ if(hasMantle && p.y>.32 && p.y<.74){
+   float freeEdge=smoothstep(.47,.68,p.y);
+   float wave=clock*3.9-16.*p.y+beat*.4;
+   float gust=.24+.37*clamp(abs(wind),0.,1.)+.46*amount;
+   vec2 q=p+freeEdge*gust*vec2(.055*sin(wave)+.011*cos(wave*2.+7.*p.x),.02*cos(wave+10.*p.x));
+   vec4 cloth=texture2D(mantle,q);
+   cloth.rgb*=1.+.12*freeEdge*sin(wave+23.*p.x);
+   float a=cloth.a+gl_FragColor.a*(1.-cloth.a);
+   gl_FragColor=vec4(mix(gl_FragColor.rgb,cloth.rgb,cloth.a/max(a,.0001)),a);
+ }
 }`;
 let painter;
 function makePainter() {
@@ -66,6 +78,7 @@ function makePainter() {
       ['skin', 'anchors', 'beat', 'amount', 'clock', 'wind', 'dir', 'lift', 'hoofStart'].map((k) => [k, { value: 0 }]),
     );
   uniforms.anchors.value = new Vector4();
+  uniforms.hasMantle={value:false};uniforms.mantle={value:null};
   const material = new ShaderMaterial({
     uniforms,
     fragmentShader,
@@ -73,7 +86,7 @@ function makePainter() {
   });
   scene.add(new Mesh(new PlaneGeometry(2, 2), material));
   renderer.setSize(384, 384, false);
-  return (c, im, h, time, motion, wind, dir) => {
+  function texture(im){
     let tex = cache.get(im);
     if (!tex) {
       tex = new Texture(im);
@@ -88,7 +101,12 @@ function makePainter() {
       }
       cache.set(im, tex);
     }
-    uniforms.skin.value = tex;
+    return tex;
+  }
+  return (c, im, h, time, motion, wind, dir) => {
+    uniforms.skin.value = texture(im.under67??im);
+    uniforms.hasMantle.value = !!im.cape67;
+    uniforms.mantle.value = im.cape67 ? texture(im.cape67) : uniforms.skin.value;
     uniforms.anchors.value.fromArray((im.steed64 ? paintedFeet : feet)[dir]);
     // Keep the new stirrups rigid with the saddle; only bend below the soles.
     uniforms.hoofStart.value = im.steed64 ? 146/192 : .706;

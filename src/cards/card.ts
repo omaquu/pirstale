@@ -614,6 +614,8 @@ export type PendingUpgrade = {
 }
 export type PackReveal = { id: string; player: string; rare: string[]; items?: string[]; heroDrafts?: Draft[]; character?:string; characterTier?:string; kind?:string }
 export type PracticeTable = {
+  uniqueMaterial67?: boolean
+  reservedRaidIds?: string[]
   rules?: ReturnType<typeof readGameRules>
   condition: typeof freshCondition
   ownCondition?: typeof freshCondition

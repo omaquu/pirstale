@@ -1,3 +1,4 @@
+import {useUniqueMaterial, UniqueMaterial} from './UniqueMaterial'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { assembleCard, elements, type AwakenedGearCard, type Card, type HiddenStatValues, type PracticeTable } from '../cards/card'
 import { faceSize, type CardStatDeltas } from '../cards/face'
@@ -741,7 +742,8 @@ export default function WorkshopV2({
   const gearSacNeeded = gearRules ? gearRules.sacrificeCopies : 0
   const gearAvailableSac = isGearReroll ? gearOwned : Math.max(0, gearOwned - 1)
   const gearHasEnoughCopies = gearAvailableSac >= gearSacNeeded
-  const gearSacFilled = Boolean(gearBaseItem && gearRules && (gearSacNeeded === 0 || (gearSacrificeReady && gearHasEnoughCopies)))
+  const unique = useUniqueMaterial(state, gearRules?.anyMaterial ? gearBaseItem?.id : undefined, gearBaseAw?.id)
+  const gearSacFilled = Boolean(gearBaseItem && gearRules && (gearRules.anyMaterial ? unique.selected : gearSacrificeReady && gearHasEnoughCopies))
   const gearCanForge = Boolean(gearBaseItem && gearRules && !(gearBaseAw?.isMaxed))
 
   // Clear fusionBase if the placed card no longer exists in inventory
@@ -1311,11 +1313,12 @@ export default function WorkshopV2({
       const payload = isGearReroll
         ? { profile: save.profile, kind: 'reroll', awakenedId: gearBaseAw?.id, lockedChance: clickedChance }
         : { profile: save.profile, kind: 'awaken', itemId: gearBaseItem.id, lockedChance: clickedChance }
-      const res = await apiPost('?awaken_gear=1', payload) as PracticeTable & { awakenResult?: GearForgeOutcome }
+      const res = await apiPost('?awaken_gear=1', { ...payload, ...unique.payload }) as PracticeTable & { awakenResult?: GearForgeOutcome }
       await new Promise((r) => window.setTimeout(r, 750))
       setRollReveal(null)
       onStateChange(res)
       setGearSacrificeReady(false)
+      unique.reset()
       if (res.awakenResult) {
         setGearOutcome(res.awakenResult)
         if (res.awakenResult.succeeded && res.awakenResult.card) {
@@ -2189,6 +2192,12 @@ export default function WorkshopV2({
                   if (droppedId && upgradeCandidates.some((c) => c.hero.id === droppedId)) {
                     setSacrificeId(droppedId)
                   }
+                } else if (gearRules?.anyMaterial && !busy) {
+                  const dt=e.dataTransfer
+                  const id=dt.getData('text/pirstale-gear-id')
+                  const aw=dt.getData('text/pirstale-awakened-id')
+                  const key=id ? `gear:${id}` : aw ? `awakened:${aw}` : `hero:${dt.getData('text/pirstale-hero-id')}`
+                  unique.choose(key)
                 } else if (gearBaseItem && gearHasEnoughCopies && gearSacNeeded > 0) {
                   const droppedGearId = e.dataTransfer.getData('text/pirstale-gear-id')
                   if (droppedGearId === gearBaseItem.id) {
@@ -2323,14 +2332,8 @@ export default function WorkshopV2({
                               </div>
                             )
                           ) : gearBaseItem && gearRules ? (
-                            gearSacNeeded === 0 ? (
-                              <div className="wv2-sacred-empty-card is-cardback">
-                                <SacrificeCardBack card={cardBackRef} />
-                                <div className="wv2-sacred-empty-content is-cardback-overlay">
-                                  <strong>✨ Unique</strong>
-                                  <small>Ei vaadi uhrikorttia — vain kultamaksu!</small>
-                                </div>
-                              </div>
+                            gearRules.anyMaterial ? (
+                              <UniqueMaterial picker={unique} busy={busy} />
                             ) : gearSacFilled ? (
                               <>
                                 <div className="collectible item-card wv2-forge-gear-card" {...equipmentCardPrint(gearBaseItem)}>
@@ -2720,13 +2723,11 @@ export default function WorkshopV2({
                                 <div className="wv2-kuva2-mat-info">
                                   {isGearMode && gearBaseItem ? (
                                     <>
-                                      <strong>{gearBaseItem.label} {gearSacNeeded > 0 ? `×${gearSacNeeded}` : '(Unique)'}</strong>
+                                      <strong>{gearRules?.anyMaterial ? unique.selected?.label ?? 'Vapaavalintainen kortti' : `${gearBaseItem.label} ×${gearSacNeeded}`}</strong>
                                       <span className={gearSacFilled ? 'is-ok' : 'is-no'}>
-                                        {gearSacNeeded === 0
-                                          ? '✓ Ei uhrikorttia'
-                                          : gearSacFilled
+                                        {gearSacFilled
                                             ? `✓ ${gearSacNeeded}/${gearSacNeeded} asetettu`
-                                            : `✕ 0/${gearSacNeeded} (${gearAvailableSac} vapaana)`}
+                                            : `✕ 0/${gearSacNeeded} (${gearRules?.anyMaterial ? unique.choices.length : gearAvailableSac} vapaana)`}
                                       </span>
                                     </>
                                   ) : fusionHeroRow ? (
@@ -3236,7 +3237,7 @@ export default function WorkshopV2({
                     const inWb = trayGearSet.has(item.id)
                     const canUpgradeGear = hasHiddenStats(item)
                     const isBaseGear = fusionBase?.kind === 'gear_raw' && fusionBase.itemId === item.id
-                    const isMatchingGearSac = Boolean(gearBaseItem && gearBaseItem.id === item.id && gearSacNeeded > 0)
+                    const isMatchingGearSac = Boolean(gearBaseItem && !gearRules?.anyMaterial && gearBaseItem.id === item.id && gearSacNeeded > 0)
                     const reqTier = tiers[item.slot === 'weapon' ? 0 : (item.slot === 'clothing' ? 0 : item.slot === 'glasses' ? 1 : item.slot === 'ears' ? 2 : item.slot === 'tail' ? 3 : 4)]
                     const handleClickGear = () => {
                       if (subTab === 'fusion') {
@@ -3257,11 +3258,11 @@ export default function WorkshopV2({
                       <div
                         key={item.id}
                         className={`wv2-cat-gear ${count > 1 ? 'is-stacked' : ''} ${subTab === 'fusion' ? (isBaseGear ? 'is-equipped' : '') : (equipped ? 'is-equipped' : '')}`}
-                        draggable={subTab === 'fusion' && canUpgradeGear}
+                        draggable={subTab === 'fusion' && (canUpgradeGear || gearRules?.anyMaterial)}
                         onPointerEnter={() => { if (subTab === 'workshop') setHoveredEquip({ item, awakened: null }) }}
                         onPointerLeave={() => { if (subTab === 'workshop') setHoveredEquip((cur) => (cur?.item.id === item.id && !cur.awakened ? null : cur)) }}
                         onDragStart={(e) => {
-                          if (subTab !== 'fusion' || !canUpgradeGear) return
+                          if (subTab !== 'fusion' || (!canUpgradeGear && !gearRules?.anyMaterial)) return
                           e.dataTransfer.setData('text/pirstale-gear-id', item.id)
                         }}
                       >

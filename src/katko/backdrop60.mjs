@@ -9,6 +9,17 @@ function parentCanvas(){
   if(!dock?.isConnected)dock=globalThis.frameElement?.closest('[data-v2-tab="hideout"]')?.querySelector('.katko43-sky');
   return dock;
 }
+// The header is outside the iframe. Mirror the actual dialog paint, including
+// movable dialogs and the extra tutorial shade, without tinting the sky bitmap.
+export function syncShade67(layers){
+  const bar=parentCanvas()?.parentElement;
+  if(!bar)return;
+  const shade=layers.map(color=>`linear-gradient(${color},${color})`).reverse().join(',');
+  if(bar.dataset.shade67===shade)return;
+  bar.dataset.shade67=shade;
+  if(shade)bar.style.setProperty('--katko-shade',shade);
+  else bar.style.removeProperty('--katko-shade');
+}
 export function setBackdrop60(mode){
   const canvas=parentCanvas();
   if(!canvas||canvas.dataset.scene===mode)return;

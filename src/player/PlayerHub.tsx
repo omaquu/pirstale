@@ -51,6 +51,7 @@ type EconomyResult = Action & Partial<SlotResult> & {
 type PlayerState = PracticeTable & {
   requestedProfile?: string
   marketListings?: Listing[]
+  cardRequests?: import('./auction/RequestBoard').CardRequest[]
   marketLog?: MarketLogEntry[]
   economyResult?: EconomyResult
   shopStock?: ShopStock
@@ -93,6 +94,9 @@ function goTo(tab: Tab) {
 }
 
 function resultText(result: EconomyResult) {
+  if (result.kind === 'request_card') return 'Pyyntö julkaistu. Tarjouksesi on varattu.'
+  if (result.kind === 'fill_request') return 'Kauppa toteutui. Tarkemmat tiedot löytyvät lokista.'
+  if (result.kind === 'cancel_request') return 'Pyyntö peruttu. Varaus palautettu.'
   const pack = result.cardName ?? packName(result.packId) ?? 'Tuote'
   if (result.kind === 'roulette') {
     const color = result.number === undefined ? '' : { red: 'punainen', black: 'musta', green: 'vihreä' }[rouletteColor(result.number)]
@@ -234,7 +238,7 @@ export default function PlayerHub() {
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const tradingNow = useRef(false)
-  const [retry, setRetry] = useState<(Action & { action: string }) | null>(null)
+  const [retry, setRetry] = useState<{ request: Action & { action: string }; onCommitted?: () => void } | null>(null)
   const [spin, setSpin] = useState<EconomyResult>()
   const spinning = reelPlay?.kind === 'spin'
   const [holds, setHolds] = useState([false, false, false])
@@ -504,7 +508,7 @@ export default function PlayerHub() {
     }
   }
 
-  async function trade(action: Action & { action?: string }) {
+  async function trade(action: Action & { action?: string }, onCommitted?: () => void) {
     if (tradingNow.current || !state) return
     tradingNow.current = true
     const request = { ...action, action: action.action ?? crypto.randomUUID() }
@@ -555,6 +559,7 @@ export default function PlayerHub() {
         }
       }
       setRetry(null)
+      if (next.economyResult?.kind === kind) onCommitted?.()
       window.dispatchEvent(new Event('pirstale:inventory'))
       if (next.economyResult) {
         if (action.kind === 'claw') {
@@ -624,7 +629,7 @@ export default function PlayerHub() {
         setMessage(status === 409 ? 'Tarkista saldo, varasto tai ilmoituksen tila.' : 'Toimintoa ei voitu tehdä.')
         if (trading || isRoulette) void refresh().catch(() => {})
       } else {
-        setRetry(request)
+        setRetry({ request, onCommitted })
         setMessage('Vastaus katkesi. Tarkista saman tapahtuman tulos uudelleen.')
       }
     } finally {
@@ -745,8 +750,9 @@ export default function PlayerHub() {
             <AuctionHouse
               onView={setAuctionShot}
               listings={state?.marketListings ?? []}
+              cardRequests={state?.cardRequests} pendingHero={state?.pendingUpgrade?.targetId}
               marketLog={state?.marketLog ?? []}
-              heroes={state?.heroes}
+              heroes={state?.heroes?.filter(row => !state.reservedRaidIds?.includes(row.hero.id))}
               gearStock={state?.gearStock ?? {}}
               awakenedGear={state?.awakenedGear ?? []}
               inventory={inventory}
@@ -1137,7 +1143,7 @@ export default function PlayerHub() {
               </div>
             )}
             {updating && (tab === 'shop' || tab === 'inventory') && <div className="player-feedback" role="status">Korttipakkoja päivitetään. Ostot ja pakkojen avaaminen jatkuvat palvelinpäivityksen jälkeen.</div>}
-            {retry && <button className="player-button lobby-retry" disabled={busy} onClick={() => void trade(retry)}>Tarkista tulos</button>}
+            {retry && <button className="player-button lobby-retry" disabled={busy} onClick={() => void trade(retry.request, retry.onCommitted)}>Tarkista tulos</button>}
           </div>
 
           {tab === 'battle' && (
@@ -1274,7 +1280,7 @@ export default function PlayerHub() {
         </div>
       )}
       {updating && (tab === 'shop' || tab === 'inventory') && <div className="player-feedback" role="status">Korttipakkoja päivitetään. Ostot ja pakkojen avaaminen jatkuvat palvelinpäivityksen jälkeen.</div>}
-      {retry && <button className="player-button lobby-retry" disabled={busy} onClick={() => void trade(retry)}>Tarkista tulos</button>}
+      {retry && <button className="player-button lobby-retry" disabled={busy} onClick={() => void trade(retry.request, retry.onCommitted)}>Tarkista tulos</button>}
 
       <div className="player-battle-layout" hidden={tab !== 'battle'}>
         <div className="battle-column">

@@ -1,3 +1,4 @@
+import {useUniqueMaterial, UniqueMaterial} from './UniqueMaterial'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { AwakenedGearCard, HiddenStatValues, PracticeTable } from '../cards/card'
 import {
@@ -125,7 +126,8 @@ export function GearAwakeningForge({
   const requiredCopies = rules
     ? (mode === 'awaken' ? rules.totalRequiredOnAwaken : rules.sacrificeCopies)
     : 0
-  const hasEnoughCopies = ownedCopies >= requiredCopies
+  const unique=useUniqueMaterial(state,rules?.anyMaterial ? selectedItem?.id : undefined,selectedAwEntry?.card.id)
+  const hasEnoughCopies = rules?.anyMaterial ? Boolean(unique.selected) : ownedCopies >= requiredCopies
   const hasEnoughGold = rules ? balance + 1e-6 >= rules.costCoins : false
   const canExecute = Boolean(
     connected && !busy && selectedItem && rules && hasEnoughCopies && hasEnoughGold
@@ -199,7 +201,7 @@ export function GearAwakeningForge({
       const res = await workshopFetch('?awaken_gear=1', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({...payload,...unique.payload}),
         signal: AbortSignal.timeout(8000),
       })
       const body = await res.json().catch(() => null) as (PracticeTable & { awakenResult?: AwakenOutcome; error?: string }) | null
@@ -207,6 +209,7 @@ export function GearAwakeningForge({
         setError(body?.error ?? 'Piilostatsin päivitys epäonnistui.')
       } else {
         onStateChange(body)
+        unique.reset()
         if (body.awakenResult) {
           setOutcome(body.awakenResult)
           if (body.awakenResult.kind === 'awaken' && body.awakenResult.succeeded && body.awakenResult.card) {
@@ -277,11 +280,11 @@ export function GearAwakeningForge({
                   <div className="gaf-list-meta">
                     <strong>{item.label}</strong>
                     <small style={{ color: t.color }}>
-                      {t.label} · {slotLabels[item.slot]} · vaatii {r.totalRequiredOnAwaken} kpl
+                      {t.label} · {slotLabels[item.slot]} · {r.anyMaterial?'1 vapaa uhrikortti':`vaatii ${r.totalRequiredOnAwaken} kpl`}
                     </small>
                   </div>
                   <span className={`gaf-list-badge ${ready ? 'is-ready' : ''}`}>
-                    {cnt}/{r.totalRequiredOnAwaken}
+                    {r.anyMaterial ? `×${cnt}` : `${cnt}/${r.totalRequiredOnAwaken}`}
                   </span>
                 </button>
               )
@@ -398,15 +401,11 @@ export function GearAwakeningForge({
               {(!selectedAwEntry || !selectedAwEntry.card.isMaxed) ? (
                 <>
                   <div className="gaf-cost-row">
-                    <span className={`gaf-cost-chip ${!hasEnoughCopies ? 'is-missing' : ''}`}>
-                      🃏 {mode === 'awaken'
-                        ? (rules.sacrificeCopies > 0
-                          ? `Kortit: ${ownedCopies}/${rules.totalRequiredOnAwaken} kpl (1 pohja + ${rules.sacrificeCopies} uhri)`
-                          : `Kortti: ${ownedCopies}/1 kpl (Unique — ei uhrikopioita!)`)
-                        : (rules.sacrificeCopies > 0
-                          ? `Uhrikopiot: ${ownedCopies}/${rules.sacrificeCopies} kpl varastosta`
-                          : 'Unique — ei uhrikopioita!')}
-                    </span>
+                    {rules.anyMaterial ? <UniqueMaterial picker={unique} busy={busy} /> : (
+                      <span className={`gaf-cost-chip ${!hasEnoughCopies ? 'is-missing' : ''}`}>
+                        {mode==='awaken' ? `Kortit: ${ownedCopies}/${rules.totalRequiredOnAwaken} kpl` : `Uhrikopiot: ${ownedCopies}/${rules.sacrificeCopies} kpl`}
+                      </span>
+                    )}
                     <span className={`gaf-cost-chip ${!hasEnoughGold ? 'is-missing' : ''}`}>
                       🪙 Hinta: {goldFmt.format(rules.costCoins)} kultaa
                     </span>

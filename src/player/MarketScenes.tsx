@@ -1,3 +1,4 @@
+import {RequestBoard,type CardRequest} from './auction/RequestBoard'
 import { releasedPack } from '../cards/packRelease.mjs'
 import { packArt } from '../cards/artUrls'
 import { katkoPack, katkoPackKinds } from '../viewer/PackKatko43'
@@ -17,7 +18,9 @@ import { tiers } from '../cards/heroes.mjs'
 import type { RouletteWager } from './roulette.mjs'
 
 export type MarketAction = {
-  kind: 'shop' | 'spin' | 'list' | 'buy' | 'bid' | 'cancel' | 'discount' | 'sell' | 'resale' | 'roulette' | 'double' | 'claw' | 'wheel' | 'merchant_quest'
+  kind: 'shop' | 'spin' | 'list' | 'buy' | 'bid' | 'cancel' | 'discount' | 'sell' | 'resale' | 'roulette' | 'double' | 'claw' | 'wheel' | 'merchant_quest' | 'request_card' | 'fill_request' | 'cancel_request'
+  wanted?: string
+  cards?: ({heroId:string}|{itemId:string})[]
   /** A spin from the Casino, which offers tuplaus after a gold win. */
   casino?: boolean
   betCents?: number
@@ -154,7 +157,7 @@ export type MirellaQuestBoard = {
   weekly: MirellaQuestOffer
   monthly?: MirellaQuestOffer
 }
-type Trade = (action: MarketAction) => Promise<void>
+type Trade = (action: MarketAction, onCommitted?: () => void) => Promise<void>
 
 const goldFormat = new Intl.NumberFormat('fi-FI', { maximumFractionDigits: 2 })
 export const gold = (value: number) => `${goldFormat.format(value)} kultaa`
@@ -842,7 +845,7 @@ export function MerchantQuests({
 }
 
 export function AuctionHouse({
-  listings,
+  listings, cardRequests, pendingHero,
   marketLog = [],
   heroes,
   gearStock = {},
@@ -858,6 +861,8 @@ export function AuctionHouse({
   onToggleHall,
 }: {
   listings: Listing[]
+  cardRequests?: CardRequest[]
+  pendingHero?: string
   marketLog?: MarketLogEntry[]
   heroes: PracticeTable['heroes']
   gearStock?: Record<string, number>
@@ -872,7 +877,7 @@ export function AuctionHouse({
   hallCollapsed?: boolean
   onToggleHall?: () => void
 }) {
-  const [view, setView] = useState<'browse' | 'sell' | 'own' | 'log'>('browse')
+  const [view, setView] = useState<'browse' | 'sell' | 'own' | 'log' | 'requests'>('browse')
   const [filter, setFilter] = useState<'all' | 'card' | 'weapon' | 'gear' | 'pack'>('all')
   const [saleFilter, setSaleFilter] = useState<'all' | 'auction' | 'buy_now'>('all')
   const [rarityFilter, setRarityFilter] = useState<'all' | number>('all')
@@ -987,6 +992,7 @@ export function AuctionHouse({
   const sections = [
     ['browse', `⚖️ Osta & Huuda (${listings.length})`],
     ['sell', '🏷️ Myy varastosta'],
+    ['requests', `⇄ Vaihdot ja ostopyynnöt (${cardRequests?.length ?? 0})`],
     ['own', `★ Omat myynnit (${ownCount})`],
     ['log', `📜 Loki${marketLog.length ? ` (${marketLog.length})` : ''}`],
   ] as const
@@ -1020,7 +1026,7 @@ export function AuctionHouse({
             onClick={() => {
               if (hallCollapsed && onToggleHall) onToggleHall()
               setView(id)
-              onView(id === 'log' ? 'browse' : id)
+              onView(id === 'log' || id === 'requests' ? 'browse' : id)
             }}
           >
             {label}
@@ -1035,7 +1041,10 @@ export function AuctionHouse({
     </div>
 
     {!hallCollapsed && <div className="auction-wings">
-      {view === 'log' ? (
+      {view === 'requests' ? (
+        <RequestBoard rows={cardRequests} heroes={heroes} active={active} pending={pendingHero}
+          stock={gearStock} balance={balance} blocked={blocked} trade={trade} />
+      ) : view === 'log' ? (
         <>
           <aside className="auction-wing auction-wing-left" aria-label="Lokin suodattimet">
             <h3 className="auction-wing-title">📜 Lokin suodattimet</h3>

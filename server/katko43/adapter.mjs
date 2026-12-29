@@ -244,7 +244,8 @@ export function createKatko43(db,env,{clock=Date.now,random=Math.random}={}) {
           if (typeof owner==='string' && req.method!=='GET') {
             const locked=views.locked(owner)
             const targets=[input?.heroId,input?.select,input?.hero?.id,input?.targetId,input?.sacrificeId,
-              ...(Array.isArray(input?.heroes) ? input.heroes : [])]
+              ...(Array.isArray(input?.heroes) ? input.heroes : []),
+              ...(input?.kind==='request_card' && Array.isArray(input.cards) ? input.cards.map(card=>card?.heroId) : [])]
             require43(!targets.some(id=>locked.has(id)),409,'Sankari on linnan palveluksessa.')
           }
           if (query.has('hideout') && (enabled || (typeof owner==='string' && migrated(db,owner)))) {

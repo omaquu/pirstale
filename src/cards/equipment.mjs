@@ -411,7 +411,7 @@ export function hasHiddenStats(itemOrId, rules = getCatalogRules()) {
  * - Common requires 3 duplicate sacrifice copies and has lower base chance (30–54%).
  * - Uncommon requires 2 copies (42–66%).
  * - Rare / Epic / Legendary require 1 copy with progressively higher chance.
- * - Unique requires 0 duplicate copies (since only 1 Unique exists!) and costs gold only (82–98%).
+ * - Unique requires one freely selected spare card; its entire chance range is 15% lower.
  * - Rerolling an already-awakened card gets a substantial chance bonus (+6..+16%) so re-rolling an
  *   existing card is clearly more rewarding than starting from scratch, while stats can roll either up or down.
  * @param {string | number | Record<string, any>} tierOrItem
@@ -433,15 +433,17 @@ export function gearAwakenRules(tierOrItem, isReroll = false) {
     { sacrificeCopies: 1, costCoins: 1.5, baseChance: 66, rerollBonus: 14, spread: 12 }, // Rare
     { sacrificeCopies: 1, costCoins: 2.0, baseChance: 76, rerollBonus: 12, spread: 10 }, // Epic
     { sacrificeCopies: 1, costCoins: 3.0, baseChance: 84, rerollBonus: 8,  spread: 8 },  // Legendary
-    { sacrificeCopies: 0, costCoins: 5.0, baseChance: 90, rerollBonus: 6,  spread: 8 },  // Unique
+    { sacrificeCopies: 1, anyMaterial: true, factor: .85, costCoins: 5.0, baseChance: 90, rerollBonus: 6,  spread: 8 },  // Unique
   ]
   const row = table[rank] ?? table[0]
-  const rerollBonus = isReroll ? row.rerollBonus : 0
-  const baseChance = Math.min(96, row.baseChance + rerollBonus)
-  const minChance = Math.max(10, baseChance - row.spread)
-  const maxChance = Math.min(99, baseChance + row.spread)
+  const adjusted = n => Math.round(n * (row.factor ?? 1))
+  const raw = Math.min(96, row.baseChance + (isReroll ? row.rerollBonus : 0))
+  const baseChance = adjusted(raw)
+  const minChance = adjusted(Math.max(10, raw - row.spread))
+  const maxChance = adjusted(Math.min(99, raw + row.spread))
+  const rerollBonus = baseChance - adjusted(row.baseChance)
   return {
-    rank,
+    rank, anyMaterial: Boolean(row.anyMaterial),
     sacrificeCopies: row.sacrificeCopies,
     totalRequiredOnAwaken: 1 + row.sacrificeCopies,
     costCoins: row.costCoins,
@@ -449,7 +451,7 @@ export function gearAwakenRules(tierOrItem, isReroll = false) {
     baseChance,
     minChance,
     maxChance,
-    spread: row.spread,
+    spread: adjusted(row.spread),
   }
 }
 

@@ -218,7 +218,7 @@ export default function Workshop({ embedded = false, sidebar = false, extensionM
   const [autoRetryTick, setAutoRetryTick] = useState(0)
   const autoCountedRoundId = useRef('')
   const [heroes, setHeroes] = useState<NonNullable<PracticeTable['heroes']>>([])
-  const [sacrificeId, setSacrificeId] = useState('')
+
   const [repairAmount, setRepairAmount] = useState(1)
   const [gold, setGold] = useState(0)
   const [characterPacks, setCharacterPacks] = useState(0)
@@ -274,7 +274,7 @@ export default function Workshop({ embedded = false, sidebar = false, extensionM
       element: statDiff.elementChange,
     }
   }, [hoveredItem, statDiff])
-  const tierMaxUses = maxUsesForTier(heroInfo.tier)
+
   const inRepairShop = card.condition.repairingRounds > 0
   const spentDurability = card.condition.infinite ? 0 : card.condition.spent
   const retired = missingHero || Boolean(!card.condition.infinite && card.condition.uses === 0)
@@ -375,12 +375,7 @@ export default function Workshop({ embedded = false, sidebar = false, extensionM
     ]
     return { attachedCards: out, slotCards: perSquare }
   }, [draft])
-  const repairCandidates = useMemo(
-    () => heroes.filter((row) => row.hero.id !== heroInfo.id && row.hero.tier === heroInfo.tier),
-    [heroes, heroInfo.id, heroInfo.tier],
-  )
-  const selectedSacrifice =
-    repairCandidates.find((r) => r.hero.id === sacrificeId)?.hero.id ?? repairCandidates[0]?.hero.id ?? ''
+
   const needsRepair = Boolean(condition && !card.condition.infinite && spentDurability > 0 && !inRepairShop)
   const clampedRepairAmt = Math.max(1, Math.min(Math.max(1, spentDurability), repairAmount))
   const instantGoldCost = Math.round(clampedRepairAmt * GOLD_REPAIR_PER_USE * 100) / 100
@@ -633,41 +628,29 @@ export default function Workshop({ embedded = false, sidebar = false, extensionM
     }
   }
 
-  async function repairHero(mode: 'sacrifice' | 'gold_instant' | 'gold_shop' = 'sacrifice') {
+  async function repairHero(mode: 'gold_instant' | 'gold_shop') {
     if (busy || !connected || !condition || !needsRepair) return
-    if (mode === 'sacrifice' && !selectedSacrifice) return
-    const sacrificed = repairCandidates.find((r) => r.hero.id === selectedSacrifice)
+
     setSending(true)
     setStatus('')
     try {
-      const payload =
-        mode === 'sacrifice'
-          ? { profile, mode, targetId: heroInfo.id, sacrificeId: selectedSacrifice }
-          : { profile, mode, targetId: heroInfo.id, amount: clampedRepairAmt }
+      const payload = { profile, mode, targetId: heroInfo.id, amount: clampedRepairAmt }
       const state = await send(payload, '?repair=1')
       if (!state.heroes || !state.ownCondition) throw new Error('Repair failed')
       setHeroes(state.heroes)
       setCondition(state.ownCondition)
       if (state.gold !== undefined) setGold(state.gold)
-      setSacrificeId('')
+
       setFusion((v) => v + 1)
       if (mode === 'gold_instant') {
         setStatus(`🪙 ${card.name} korjattiin heti (+${clampedRepairAmt} kestoa, -${instantGoldCost.toFixed(2)} kultaa)!`)
       } else if (mode === 'gold_shop') {
         setAutoSend(false)
         setStatus(`🔧 ${card.name} lähetettiin korjaamoon -50% (-${shopGoldCost.toFixed(2)} kultaa · poissa ${clampedRepairAmt} bossitaistelua).`)
-      } else {
-        setStatus(
-          `${sacrificed?.hero.name ?? 'Kortti'} uhrattu — ${card.name} kesto palautettu täyteen (${card.condition.infinite ? '∞' : `${tierMaxUses}/${tierMaxUses}`})!`,
-        )
       }
     } catch {
       await syncProfile().catch(() => {})
-      setStatus(
-        mode === 'sacrifice'
-          ? 'Kortin korjaus epäonnistui. Varmista, että uhrattava kortti on samaa harvinaisuustasoa.'
-          : 'Kultakorjaus epäonnistui. Tarkista, että kultakolikoita on riittävästi.',
-      )
+      setStatus('Kultakorjaus epäonnistui. Tarkista, että kultakolikoita on riittävästi.')
     } finally {
       setSending(false)
     }
@@ -1240,41 +1223,7 @@ export default function Workshop({ embedded = false, sidebar = false, extensionM
               </p>
             )}
 
-            {!card.condition.infinite && !inRepairShop && (
-              <div className="repair-sacrifice-block">
-                <span className="repair-sub-label">Tai uhraa samantasoinen ({tiers[heroInfo.tier]?.label}) kortti ilmaiseksi:</span>
-                {repairCandidates.length > 0 ? (
-                  <div className="repair-controls">
-                    <select
-                      aria-label="Uhrattava samantasoinen kortti"
-                      value={selectedSacrifice}
-                      disabled={busy || !connected}
-                      onChange={(e) => setSacrificeId(e.target.value)}
-                    >
-                      {repairCandidates.map((row) => {
-                        const rMax = maxUsesForTier(row.hero.tier)
-                        const rLabel = Number.isFinite(rMax) ? `${Math.max(0, rMax - (row.condition.spent ?? 0))}/${rMax}` : '∞'
-                        return (
-                          <option key={row.hero.id} value={row.hero.id}>
-                            {row.hero.name} · {tiers[row.hero.tier]?.label} ({rLabel})
-                          </option>
-                        )
-                      })}
-                    </select>
-                    <button
-                      type="button"
-                      className="repair-btn"
-                      disabled={busy || !connected || !needsRepair || !selectedSacrifice}
-                      onClick={() => repairHero('sacrifice')}
-                    >
-                      {needsRepair ? `Uhraa (${tierMaxUses}/${tierMaxUses})` : 'Kesto täynnä'}
-                    </button>
-                  </div>
-                ) : (
-                  <p className="repair-empty">Ei samantasoisia varakortteja uhrattavaksi.</p>
-                )}
-              </div>
-            )}
+
             </div>
           </details>}
 

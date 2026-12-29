@@ -1,4 +1,4 @@
-import {setBackdrop60} from './backdrop60.mjs';
+import {setBackdrop60,syncShade67} from './backdrop60.mjs';
 import {cue59,feedback59,unlock59} from './sound59.mjs';
 import {guide59} from './questGuide59.mjs';
 import {amount59} from './amount59.mjs';
@@ -676,6 +676,11 @@ addEventListener('keydown', (e) => {
   if (k === 'h') s.open('heroes');
 });
 function draw(now) {
+  const shades=[];
+  paintHud67(now,shades);
+  syncShade67(shades);
+}
+function paintHud67(now,shades) {
   if(hiddenStage63())return;
   dirty = false;
   last = now;
@@ -690,6 +695,7 @@ function draw(now) {
   s.menuHint = '';
   const scene=s.g?.battle?'field':s.map?'chart':s.g?'town':'enroll';
   if(s.backdrop60!==scene){setBackdrop60(scene);s.backdrop60=scene;s.nextSky45=0}
+  u.shades67=shades;
   begin53(s,u);
   c.clearRect(0, 0, W, H);
   if (!s.g) {
@@ -765,7 +771,10 @@ function draw(now) {
       c.beginPath();
       c.rect(0, 0, s.g.strategy46?W:aw, H);
       c.clip();
-      dialog53(s,{...u,W:aw},v=>menu(s,v));
+      dialog53(s,{...u,W:aw},v=>menu(s,{...v,rect(x,y,w,h,color){
+        if(x===0&&y===0&&w>=aw&&h>=H&&typeof color==='string')shades.push(color);
+        v.rect(x,y,w,h,color);
+      }}));
       c.restore();
     }
   }

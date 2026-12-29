@@ -47,7 +47,8 @@ test('hidden stats are locked (0%) when unawakened and roll within [min, max] ra
   const rUnique = gearAwakenRules('unique', false)
   assert.ok(rCommon.sacrificeCopies > rUncommon.sacrificeCopies)
   assert.ok(rUncommon.sacrificeCopies > rRare.sacrificeCopies)
-  assert.equal(rUnique.sacrificeCopies, 0)
+  assert.equal(rUnique.sacrificeCopies, 1)
+  assert.equal(rUnique.anyMaterial, true)
   assert.ok(rCommon.baseChance < rRare.baseChance && rRare.baseChance < rUnique.baseChance)
   // Already-awakened cards get a significantly higher success chance on reroll
   assert.ok(rCommonReroll.baseChance >= rCommon.baseChance + 12, 'Common reroll must have meaningfully higher chance than fresh awaken')

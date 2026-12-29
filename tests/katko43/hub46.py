@@ -40,7 +40,16 @@ with tempfile.TemporaryDirectory(dir=shots) as dbpath:
             click(heroes[0]);click(heroes[1]);click('Väri · Smaragdi');click('Tunnus · Kuunsirppi');shot('lippu')
             click('Vahvista');f.wait_for_function('read35().g?.strategy46 && read35().menu')
             assert f.evaluate('read35().g.strategy46.flag51')=={'color':1,'symbol':2}
-            shot('opas');click('Värvää');shot('varvaa')
+            shot('opas')
+            from PIL import Image,ImageStat
+            from io import BytesIO
+            def seam():
+                y=round(f.frame_element().bounding_box()['y'])
+                im=Image.open(BytesIO(q.screenshot())).convert('RGB')
+                return [ImageStat.Stat(im.crop((380,j,1040,j+1))).mean for j in (y-3,y+3)]
+            above,below=seam()
+            assert max(abs(a-b) for a,b in zip(above,below))<24,('quest sky seam',above,below)
+            click('Värvää');shot('varvaa')
             assert len([n for n in labels() if n.startswith('Avaa ·')])==7,labels()
             click('Avaa · Keihäsmies');shot('kasarmi');click('Rakenna Kasarmi');click('Takaisin');click('Pirstalepöytä');shot('albumi')
             click('Seuraava');click('Takaisin')

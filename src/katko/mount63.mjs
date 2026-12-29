@@ -1,3 +1,4 @@
+import {validateFlag51,defaultFlag51} from './flag51.mjs';
 import {hero43} from './force35.mjs';
 import {portrait63,sheets64} from './portrait63.mjs';
 import {wyrmHead63} from './dragon63.mjs';
@@ -27,7 +28,7 @@ function choice(key){
     try { saved=JSON.parse(localStorage.getItem(prefix+key)) } catch { /* private browsing */ }
     preferences.set(key,{
       mode:['male','female'].includes(saved?.mode)?saved.mode:'auto',
-      dragon:saved?.dragon===true,
+      dragon:saved?.dragon===true, crest:saved?.crest!==false,
     });
   }
   return preferences.get(key);
@@ -40,7 +41,9 @@ export function mount63(g,index=g.leader){
   const key=h.instance??'demo:'+id;
   const saved=choice(key), unlocked=Number.isInteger(tier)&&tier>=3&&tier<=5;
   // Manual options select a separate painted scout without changing the card.
-  return {id,key,name:h.name,palette:prints[id],mode:saved.mode,
+  const flag=g.strategy46.flag51;
+  const crest=saved.crest?(validateFlag51(flag)?flag:defaultFlag51).symbol:null;
+  return {id,key,crest,name:h.name,palette:prints[id],mode:saved.mode,
     gender:saved.mode==='male'?'male':'female',unlocked,dragon:unlocked&&saved.dragon};
 }
 
@@ -84,6 +87,7 @@ export function mountMenu63(s,add){
   option('Hevonen','Ratsasta maata pitkin',{dragon:false},!dragon,sheets64.saddles64?inset(look,'horse'):'ride0_0');
   option('Lohikäärme',unlocked?'Lennä maan yllä':'Vaatii Epic- tai paremman sankarikortin',
     unlocked?{dragon:true}:undefined,dragon,inset(look,'dragon'));
+  option('Viitan tunnus',look.crest==null?'Näytä lipun tunnus':'Piilota lipun tunnus',{crest:look.crest==null},look.crest!=null);
   return {title:`Ratsu · ${name}`,sub:'Vain ulkonäkö muuttuu. Reitti ja matkan hinta säilyvät.'+
     (m.temporary63?' Valinta säilyy vain tämän istunnon.':'')};
 }

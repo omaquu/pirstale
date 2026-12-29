@@ -168,7 +168,7 @@ function note(s, u, a, id, ready) {
 
 // Draw around the live rectangle, in CSS pixels after panel53 translations.
 // The unshaded window is a hole in the fill, never a cloned button or hit.
-function spotlight(s, {c,W,H}, a, ready) {
+function spotlight(s, {c,W,H,shades67}, a, ready) {
   const pulse = s.reduce ? .5 : .5 + .5*Math.sin(performance.now()*.0038);
   const {x,y,w,h} = a;
   c.save();
@@ -178,7 +178,10 @@ function spotlight(s, {c,W,H}, a, ready) {
   if(!s.m && c.createLinearGradient){
     const dim=c.createLinearGradient(0,0,0,Math.min(96,H*.18));
     dim.addColorStop(0,'#09061500');dim.addColorStop(1,'#09061569');c.fillStyle=dim;
-  }else c.fillStyle=s.m?.tab==='guide40'?'#09061529':'#09061550';
+  }else {
+    c.fillStyle=s.m?.tab==='guide40'?'#09061529':'#09061550';
+    if(s.m)shades67?.push(c.fillStyle);
+  }
   c.fill('evenodd');
   c.beginPath();
   c.roundRect(x-2,y-2,w+4,h+4,5);
